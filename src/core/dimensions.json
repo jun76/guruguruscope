@@ -1,0 +1,15 @@
+{
+  "diameter": { "8": 110, "10": 130, "12": 150, "16": 170 },
+  "mirrorGap": 3.5,
+  "mirrorAperture": 1.04,
+  "discPictureRadius": 0.694,
+  "discSlitDepth": 0.225,
+  "discSlitAngle": 0.027,
+  "drumInnerRadiusRatio": 0.982,
+  "drumPictureCenter": 48.25,
+  "drumWall": 66,
+  "drumSlitWidth": 2.2,
+  "drumSlitTop": 4,
+  "drumSlitBottom": 30,
+  "drumTab": 7
+}

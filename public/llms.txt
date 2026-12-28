@@ -1,0 +1,54 @@
+# GuruGuruScope
+
+> A local-first optical toy workshop. All processing and image creation happen in the visitor's browser. No account or upload API. The same controls work with touch, keyboard and browser agents.
+
+## Make a loop
+
+- A new session can start at /?lang=en&mode=disc&frames=12&source=images. Other values are in /agent.json. Switch shapes in place to reuse the same frames. Changing the count for a video requires resampling. Reloading clears it.
+- A sound dialog opens on each page load. Choose the language with #welcome-language if needed, then click #sound-off to start silently. #sound-on enables music and effects. #sound toggles them later.
+- Choose a shape with #mode-disc (phenakistoscope) or #mode-drum (zoetrope). Choose #count-8, #count-10, #count-12 or #count-16 before loading files.
+- For generated frames use separate transparent square images, such as PNGs or self-contained vector images. Save each pose in its own file. A good size is 768 by 768 pixels. Keep a steady camera, consistent scale, and a little space on every side. For N frames, sample phase i/N for each integer i from 0 to N - 1. Do not repeat frame one at the end. Name the files 01.png, 02.png, etc.
+- Click #source-images. Set all N files on the native #image-files input in one action, or use #choose-images. Numeric filename order is applied per batch. Smaller batches append. Additional files cannot exceed the chosen count. Decode happens locally.
+- For a video or animated GIF click #source-video and set #video-file to one file up to 10,000,000 bytes. A video needs a codec the browser can play. Fill #start and #end in seconds, with start < end. The duration in seconds is .video-editor[data-duration]. Preview with #play-selection. Click #sample-video. Samples cover [start,end). Optional #crop centers each picture in a square.
+- A GIF uses one loop with its original frame delays. Read the original count from .video-editor[data-format=gif] using data-gif-frames. The current preview frame is #gif-preview[data-frame] (1-based). For an evenly timed loop with 8, 10, 12 or 16 frames, choose that count and sample the entire loop to keep each pose once. Use #source-images for a still GIF. A lone animated GIF in an empty image tray also opens the video editor. A batch, append or replacement uses just the first picture of each GIF.
+- Or choose #source-examples and one of #sample-horse, #sample-seal or #sample-rabbit. Choosing an example starts playback.
+- Wait for .workshop[data-ready="true"] and .theater[aria-busy="false"]. Errors use role=alert and import failures have a data-error code. .workshop exposes data-busy and data-loaded. Check .workshop attributes data-mode, data-count, data-source, data-language. The active buttons have aria-pressed=true.
+
+## Minimal Playwright example
+
+Use files from your own session and the local page origin. The file path list must contain exactly N individual images.
+
+```js
+await page.goto(new URL('/?lang=en&mode=disc&frames=12&source=images', origin).href)
+const map = await (await page.request.get(new URL('/agent.json', origin).href)).json()
+await page.click(map.welcome.silent)
+await page.setInputFiles(map.input.images.selector, files)
+await page.waitForSelector(map.ready + ', ' + map.errors)
+if (await page.locator(map.errors).count()) throw new Error(await page.locator(map.errors).first().innerText())
+await page.click(map.controls.play)
+await page.waitForSelector('#simulator[data-playing="true"]:not([data-frame="1"])')
+await page.click(map.controls.play)
+await page.click(map.output.open)
+await page.waitForSelector(map.output.printReady)
+const event = page.waitForEvent('download')
+await page.click(map.output.svg)
+const file = await event
+await file.saveAs(file.suggestedFilename())
+```
+
+## Watch and adjust
+
+- #play toggles rotation. #reverse changes direction. #speed is a range from 0.25 to 2 in steps of 0.25. #peek switches between the animation and the 3D toy. #view-angle toggles the standing mirror on a disc and changes the viewing angle on a drum. #expand opens and closes the big stage.
+- With a disc, #view-angle turns the printed side toward a standing mirror. Use /?mode=disc&view=mirror to start there after choosing sound. The left disc shows the back. The right mirror shows the selected art in the original orientation. #simulator[data-mirror=true] indicates the mirror setup, including when peeking. Wait for .theater[data-camera=ready][aria-busy=false] before taking a screenshot. The separate #mirror checkbox in the print dialog flips pictures on the physical template.
+- In #peek, use #peek-eye for steady pictures seen through continuously moving slits, #peek-slow to see the real gaps at 1/12 speed and #peek-picture to study one picture at a time. #eye-distance (0 to 100) adjusts distance in eye view. #simulator exposes data-optics (eye, slow or picture). With examples, /?mode=drum&view=peek or /?mode=drum&view=slow starts a demonstration after the sound choice.
+- #simulator has data-view (spin or peek), data-playing and data-frame (1-based). #previous and #next select individual frames. #frame-1 through #frame-N select by index and pause. Their title attributes identify the filename or sample time.
+- Drag .spin-zone or use the mouse wheel over it to spin by hand. Wheel down advances, wheel up goes back. This pauses autoplay. In slow motion the same input advances 1/12 as far. For exact frames use #next, #previous or #frame-N.
+- Use #reorder, select a frame, then #move-left or #move-right. Image mode also offers #replace and #remove. Click #reorder again to finish. #undo is available after an image edit.
+- The #language select offers ja, en, zh (Simplified Chinese) and ko. #help contains assembly instructions. #ai-guide contains an English prompt and a URL that preserves the selected language, shape and frame count.
+
+## Print or save
+
+- Click #open-print. Select #paper. A4 is the default. For custom paper choose custom, then fill #paper-width and #paper-height in millimeters. The short side must be at least 210 mm and the long side at least 297 mm. The layout turns to fit the part. Larger sheets can use #enlarge.
+- Disc pictures are flipped horizontally by default for viewing in a mirror. Uncheck #mirror only for a direct-view print.
+- Wait for #print-now:enabled and save the self-contained printable image using #download-svg. The file includes the pictures and cut outlines. For a drum save #print-strips and #print-base separately at the same settings. #print-cover is the optional decorative artwork for the outside of the drum. #download-kit saves one ZIP containing all three printable images.
+- Print at 100% (actual size). Check the 50 mm reference line before cutting.

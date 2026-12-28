@@ -1,0 +1,163 @@
+{
+  "name": "guruguruscope",
+  "version": 1,
+  "guide": "/llms.txt",
+  "start": "/?lang=en&mode=disc&frames=12&source=images",
+  "query": {
+    "lang": [
+      "ja",
+      "en",
+      "zh",
+      "ko"
+    ],
+    "mode": [
+      "disc",
+      "drum"
+    ],
+    "frames": [
+      8,
+      10,
+      12,
+      16
+    ],
+    "source": [
+      "examples",
+      "images",
+      "video"
+    ],
+    "sample": [
+      "horse",
+      "seal",
+      "rabbit"
+    ],
+    "view": [
+      "mirror",
+      "peek",
+      "slow"
+    ]
+  },
+  "diameterMm": {
+    "8": 110,
+    "10": 130,
+    "12": 150,
+    "16": 170
+  },
+  "input": {
+    "images": {
+      "selector": "#image-files",
+      "multiple": true,
+      "count": "frames",
+      "order": "numeric by filename per batch",
+      "gif": "One animated GIF in an empty tray opens the video editor. Stills, batches, appends and replacements supply one picture per file.",
+      "preferred": [
+        "image/png",
+        "image/svg+xml"
+      ],
+      "recommendedPixels": [
+        768,
+        768
+      ],
+      "remainingAttribute": "data-needed"
+    },
+    "video": {
+      "selector": "#video-file",
+      "accept": ["video/*", "image/gif", ".gif"],
+      "maxBytes": 10000000,
+      "seconds": [
+        "#start",
+        "#end"
+      ],
+      "sample": "#sample-video",
+      "duration": ".video-editor[data-duration]",
+      "preview": "#play-selection",
+      "animatedGif": {
+        "editor": ".video-editor[data-format=gif]",
+        "originalFrames": "data-gif-frames",
+        "previewFrame": "#gif-preview[data-frame]",
+        "duration": "one loop"
+      },
+      "timeUnit": "s",
+      "interval": "[start,end)"
+    }
+  },
+  "ready": ".workshop[data-ready=true] .theater[aria-busy=false]",
+  "errors": "[role=alert]",
+  "controls": {
+    "shape": "[data-mode]:is(button)",
+    "count": "button[data-count]",
+    "source": "button[data-source]",
+    "play": "#play",
+    "step": "#next",
+    "speed": "#speed",
+    "reverse": "#reverse",
+    "peek": "#peek",
+    "cameraReady": ".theater[data-camera=ready][aria-busy=false]",
+    "state": "#simulator",
+    "film": ".cell[data-index]",
+    "reorder": "#reorder",
+    "stepBack": "#previous",
+    "angle": "#view-angle",
+    "expand": "#expand",
+    "crop": "#crop",
+    "edit": [
+      "#move-left",
+      "#move-right",
+      "#replace",
+      "#remove"
+    ],
+    "undo": "#undo",
+    "sound": "#sound",
+    "eye": "#peek-eye",
+    "slow": "#peek-slow",
+    "picture": "#peek-picture",
+    "distance": "#eye-distance",
+    "wheel": ".spin-zone"
+  },
+  "output": {
+    "open": "#open-print",
+    "paper": "#paper",
+    "units": "mm",
+    "minimumSheet": [
+      210,
+      297
+    ],
+    "printReady": "#print-now:enabled",
+    "svg": "#download-svg",
+    "drumKit": "#download-kit",
+    "parts": {
+      "drum": [
+        "#print-strips",
+        "#print-base",
+        "#print-cover"
+      ]
+    },
+    "type": "image/svg+xml",
+    "customDimensions": [
+      "#paper-width",
+      "#paper-height"
+    ],
+    "mirror": "#mirror",
+    "enlarge": "#enlarge",
+    "close": ".print-dialog .close"
+  },
+  "dataHandling": "Browser memory only. No upload endpoint. Files are cleared on reload.",
+  "state": {
+    "selector": ".workshop",
+    "attributes": [
+      "data-mode",
+      "data-count",
+      "data-diameter-mm",
+      "data-language",
+      "data-source",
+      "data-busy",
+      "data-loaded",
+      "data-ready"
+    ]
+  },
+  "welcome": {
+    "dialog": "#sound-dialog",
+    "language": "#welcome-language",
+    "silent": "#sound-off",
+    "enableAudio": "#sound-on"
+  }
+}

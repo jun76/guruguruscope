@@ -1,0 +1,11 @@
+/node_modules/
+/dist/
+/.work/
+/test-results/
+/playwright-report/
+/.wrangler/
+*.blend1
+.DS_Store
+/tests/data/
+/.env*.local
+/release/
