@@ -1,15 +1,16 @@
 {
-  "diameter": { "8": 110, "10": 130, "12": 150, "16": 170 },
+  "diameter": { "8": 85, "10": 106.25, "12": 127.5, "16": 170 },
   "mirrorGap": 3.5,
   "mirrorAperture": 1.04,
   "discPictureRadius": 0.694,
-  "discSlitDepth": 0.225,
-  "discSlitAngle": 0.027,
+  "discSlitDepth": 0.54,
+  "discSlitAngle": 0.048,
   "drumInnerRadiusRatio": 0.982,
   "drumPictureCenter": 48.25,
   "drumWall": 66,
-  "drumSlitWidth": 2.2,
-  "drumSlitTop": 4,
+  "drumSlitWidth": 4.4,
+  "drumSlitTop": 0,
   "drumSlitBottom": 30,
-  "drumTab": 7
+  "drumTab": 7,
+  "drumFoot": 10
 }

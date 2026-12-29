@@ -4,14 +4,23 @@ import { reflectionMatrix } from '../src/art/standingMirror'
 import { describe, expect, it } from 'vitest'
 import sharp from 'sharp'
 import { readFile } from 'node:fs/promises'
-import { eyeCamera, trace, exposure, cutOffset, drumCenter, discCenter } from '../src/art/optics'
+import {
+  eyeCamera,
+  trace,
+  exposure,
+  cutOffset,
+  drumCenter,
+  discCenter,
+  discHalf,
+  drumHalf,
+} from '../src/art/optics'
 import { discOutline } from '../src/art/toys'
 import { picture } from '../src/art/shapes'
 import { counts, example, initialOptions, mm, reorder, samples, wrap } from '../src/core/model'
 import { gifSamples, times, validateVideo, videoAccept } from '../src/core/media'
 import { gifIndex, gifPatch, parseGif } from '../src/core/gif'
 import { patches, twelve, single, tinyGif } from './browser/gif'
-import { defaultSheet, layout, papers, printSvg, type Sheet } from '../src/core/print'
+import { bandPattern, defaultSheet, layout, papers, printSvg, type Sheet } from '../src/core/print'
 import { translations } from '../src/i18n'
 
 const t = translations.ja
@@ -91,6 +100,13 @@ describe('media and motion', () => {
     expect(json.query.view).toContain('mirror')
     expect(json.controls.angle).toBe('#view-angle')
     expect(json.output.mirror).toBe('#mirror')
+    expect(json.output).not.toHaveProperty('enlarge')
+    expect(json.output.diameterMm).toBe('#print-diameter')
+    expect(json.output.parts.disc).toEqual(['#print-front', '#print-back'])
+    expect(json.output.parts.drum).toContain('#print-insert')
+    expect(json.output.picturesOnly.selector).toBe('#print-insert')
+    expect(json.output.discKit).toBe('#download-kit')
+    expect(json.output.drumKit).toBe('#download-kit')
     expect(json.diameterMm).toEqual(mm.diameter)
     expect(json.query.lang).toEqual(['ja', 'en', 'zh', 'ko'])
     expect(json.query.lang).toEqual(Object.keys(translations))
@@ -114,7 +130,7 @@ describe.each(counts)('%i frames', count => {
   const exampleFrames = example('horse', count)
   const job = { count, frames: exampleFrames, fit: 'contain' as const, sheet: defaultSheet, t }
   it('has no kanji in Japanese print templates', () => {
-    for (const kind of ['disc', 'drum', 'cover', 'base'] as const)
+    for (const kind of ['disc', 'back', 'drum', 'cover', 'base'] as const)
       expect(printSvg({ ...job, kind })).not.toMatch(/\p{Script=Han}/u)
   })
   it('models the near and far walls at all eye distances', () => {
@@ -129,7 +145,20 @@ describe.each(counts)('%i frames', count => {
           expect(centre.margin).toBeGreaterThan(0)
           expect(centre.w).toBeCloseTo(mode === 'drum' ? drumCenter / mm.drumWall : discCenter)
           const sweep = (centre.half * 2 * Math.PI * mm.diameter[count]) / count
-          expect(sweep).toBeCloseTo(mode === 'drum' ? mm.drumSlitWidth : mm.discSlitAngle * cam.radius)
+          const inside = cam.eye + cam.slope * (cam.z - cam.inner)
+          const expected =
+            mode === 'drum'
+              ? mm.drumSlitWidth * (1 - inside / mm.drumSlitBottom)
+              : 2 * discHalf(centre.v) * cam.radius
+          expect(sweep).toBeCloseTo(expected, 7)
+          if (mode === 'disc') {
+            // The longer V reaches the height of the drawing. On the
+            // reflected disc it passes between two consecutive exposures.
+            expect(centre.farHalf).toBeGreaterThan(0)
+            expect(centre.farHalf).toBeCloseTo(discHalf(discCenter) * cam.units, 9)
+            expect(Math.abs(cutOffset(false, centre.back, 0))).toBeGreaterThan(centre.farHalf)
+            expect(cutOffset(false, centre.back, 0.5)).toBeCloseTo(0)
+          } else expect(centre.farHalf).toBe(0)
           expect(right.opening).toBeGreaterThan(0)
           expect(right.back).toBeGreaterThan(right.opening)
           expect(right.half).toBeGreaterThan(0)
@@ -161,58 +190,160 @@ describe.each(counts)('%i frames', count => {
         }
       }
   })
-  it('puts exactly one real slit per drawing in the outline and both strips', () => {
-    expect(discOutline(count).match(/A500 500/g)).toHaveLength(count)
-    const band = printSvg({ ...job, kind: 'drum' })
-    expect(band.match(/class="slit"/g)).toHaveLength(count)
-    expect(band.match(/class="cut-strip"/g)).toHaveLength(2)
-    expect(band.match(/class="cut-strip" width="([^"]+)"/g)?.length).toBe(2)
-    const w = Number(band.match(/class="cut-strip" width="([^"]+)"/)?.[1])
-    expect(((w - mm.drumTab) * 2) / Math.PI).toBeCloseTo(mm.diameter[count], 7)
+  it('matches the sightline to both straight sides of each V', () => {
+    const a = mm.discSlitAngle / 2
+    for (const fraction of [0, 0.2, 0.5, 0.75, 1]) {
+      const x = Math.sin(a) * fraction
+      const y = (1 - mm.discSlitDepth) * (1 - fraction) + Math.cos(a) * fraction
+      expect(discHalf(Math.hypot(x, y))).toBeCloseTo(Math.atan2(x, y), 9)
+      const h = mm.drumSlitBottom * (1 - fraction)
+      expect(drumHalf(count, h) * mm.diameter[count]).toBeCloseTo(mm.drumSlitWidth * fraction, 9)
+    }
+  })
+  it('gives the star back and both print orientations one identical rim with two cuts per V', async () => {
+    const outline = discOutline(count)
+    const front = printSvg({ ...job, kind: 'disc' })
+    const back = printSvg({ ...job, kind: 'back', frames: [] })
+    expect(back).toContain('id="disc-back"')
+    expect(back).toBe(printSvg({ ...job, kind: 'back', sheet: { ...defaultSheet, mirror: false } }))
+    expect(back).not.toMatch(/<image |<script|undefined|NaN|blob:|file:/)
+    expect((await sharp(Buffer.from(back)).resize(480).toBuffer()).length).toBeGreaterThan(1000)
+    expect(outline.match(/A500 500/g)).toHaveLength(count)
+    expect(outline.match(/L/g)).toHaveLength(count * 2)
+    const vertices = [...outline.matchAll(/L([.\d]+) ([.\d]+)L([.\d]+) ([.\d]+)A/g)]
+    expect(vertices).toHaveLength(count)
+    for (const [, x, y, rx, ry] of vertices) {
+      const radius = Math.hypot(+x - 500, +y - 500)
+      expect(radius).toBeCloseTo(500 * (1 - mm.discSlitDepth), 2)
+      expect(radius).toBeGreaterThan(223) // solid centre medallion
+      expect(radius).toBeLessThan(250)
+      expect(Math.hypot(+rx - 500, +ry - 500)).toBeCloseTo(500, 2)
+    }
+    for (const sheet of [front, back]) expect(sheet.match(/id="cut-rim" d="([^"]+)"/)?.[1]).toBe(outline)
     const normal = printSvg({ ...job, kind: 'disc', sheet: { ...defaultSheet, mirror: false } })
+    expect(normal.match(/id="cut-rim" d="([^"]+)"/)?.[1]).toBe(outline)
     expect(normal).not.toContain('scale(-1 1)')
     expect(printSvg({ ...job, kind: 'disc' })).toContain('scale(-1 1)')
     expect(printSvg({ ...job, kind: 'base' })).not.toContain(t.cut)
     expect(() => printSvg({ ...job, kind: 'disc', frames: [] })).toThrow()
+  })
+  it('keeps the inner corners of square photos clear of the deep V cuts', () => {
+    const frames = exampleFrames.map(({ name, uri }) => ({ name, uri }))
+    const svg = printSvg({ ...job, kind: 'disc', frames, fit: 'cover' })
+    const images = [...svg.matchAll(/<image [^>]*?width="([.\d]+)"/g)]
+    expect(images).toHaveLength(count)
+    for (const [, side] of images) {
+      const x = Number(side) / 1000
+      const y = discCenter - x
+      const radius = Math.hypot(x, y)
+      const clearance = radius * (Math.PI / count - Math.atan2(x, y) - discHalf(radius))
+      const halfStroke = 0.28 / 2
+      expect((clearance * mm.diameter[count]) / 2 - halfStroke).toBeGreaterThan(0.5)
+    }
+  })
+  it('scales the marks at the tips of the Vs with both sides of the disc', () => {
+    const d = mm.diameter[count]
+    for (const paper of ['A4', 'A2'] as const) {
+      const sheet = { ...defaultSheet, paper }
+      const factor = paper === 'A4' ? 1 : 2
+      for (const kind of ['disc', 'back'] as const) {
+        const svg = printSvg({ ...job, kind, sheet })
+        expect(svg).toContain(`Ø ${Math.round(d * factor * 10) / 10} mm`)
+        expect(svg).toContain(
+          `translate(${papers[paper][0] / 2} ${papers[paper][1] / 2}) scale(${factor})`,
+        )
+        expect(svg).toContain(`translate(${-d / 2} ${-d / 2}) scale(${d / 1000})`)
+        const stops = [...svg.matchAll(/class="cut-stop" cy="-([.\d]+)"/g)]
+        expect(stops).toHaveLength(count)
+        for (const [, r] of stops) expect(d / 2 - Number(r)).toBeCloseTo((d * mm.discSlitDepth) / 2)
+      }
+      expect(layout('drum', count, sheet)!.diameter).toBe(d * factor)
+    }
+  })
+  it('opens every strip slit to the top edge and cuts just three broad bottom tabs', () => {
+    const { pitch, length, foot, tipWidth, tabWidth, armWidth, radius, holeRadius } = bandPattern(count)
+    expect(length * 2).toBeCloseTo(Math.PI * mm.diameter[count], 9)
+    expect(foot).toBe(10)
+    expect(tipWidth).toBeGreaterThan(13)
+    expect(tipWidth).toBeLessThan((tabWidth * (radius - foot)) / radius)
+    expect(armWidth).toBeGreaterThanOrEqual(25)
+    expect(armWidth).toBeGreaterThan(tabWidth + 6)
+    expect(radius - foot - holeRadius).toBeGreaterThan(6)
+    const base = printSvg({ ...job, kind: 'base', frames: [] })
+    expect(base.match(/class="glue-target"/g)).toHaveLength(3)
+    expect(base.match(/class="string-hole"/g)).toHaveLength(3)
+    expect(base).toContain(t.baseText)
+    expect(base).toContain(t.hang)
+    for (const kind of ['drum', 'cover'] as const) {
+      const sheet = printSvg({ ...job, kind })
+      const openings = [...sheet.matchAll(/class="slit" d="M([.\d]+) 0L([.\d]+) ([.\d]+)L([.\d]+) 0"/g)]
+      const feet = [
+        ...sheet.matchAll(/class="base-tab" d="M([.\d]+) 66L([.\d]+) 76H([.\d]+)L([.\d]+) 66Z"/g),
+      ]
+      expect(openings).toHaveLength(count)
+      expect(feet).toHaveLength(3)
+      for (const [i, [, x, tip, depth, y]] of openings.entries()) {
+        expect(+y - +x).toBeCloseTo(mm.drumSlitWidth, 2)
+        expect(+depth).toBe(mm.drumSlitBottom)
+        expect(+tip).toBeCloseTo(((i % (count / 2)) + 0.5) * pitch, 2)
+      }
+      for (const [, right, b, a, left] of feet) {
+        expect(+right - +left).toBeCloseTo(tabWidth, 2)
+        expect(+b - +a).toBeCloseTo(tipWidth, 2)
+        expect(+a + +b).toBeCloseTo(+right + +left, 2)
+        expect(sheet).toContain(`class="fold-tabs" d="M${left} 66H${right}"`)
+      }
+      expect(sheet.match(/class="fold-tabs".*?stroke-dasharray/g)).toHaveLength(3)
+      const perimeters = [...sheet.matchAll(/class="cut-strip" d="M(-?[.\d]+) 0([^V]+)V66([^"]+)Z"/g)]
+      expect(perimeters).toHaveLength(2)
+      for (const [row, [, left, top, bottom]] of perimeters.entries()) {
+        const end = Number(top.match(/H([\d.]+)$/)?.[1])
+        expect(end - +left).toBeCloseTo(length + mm.drumTab, 2)
+        expect(top.match(/L/g)).toHaveLength(count)
+        expect(bottom.match(/L/g)).toHaveLength(row === 0 ? 4 : 2)
+        expect(top).not.toMatch(/[MZ]/)
+        expect(bottom).not.toMatch(/[MZ]/)
+      }
+    }
   })
   it('registers both halves of the wrap back to back, including tabs and cutouts', async () => {
     const strips = printSvg({ ...job, kind: 'drum' })
     const cover = printSvg({ ...job, kind: 'cover' })
     const left = (svg: string) => Number(svg.match(/id="strip-1" transform="translate\(([-.\d]+) /)?.[1])
     const centers = (svg: string) =>
-      Array.from(
-        svg.matchAll(/class="slit" x="([.\d]+)"/g),
-        m => left(svg) + Number(m[1]) + mm.drumSlitWidth / 2,
-      )
+      Array.from(svg.matchAll(/class="slit" d="M[.\d]+ 0L([.\d]+) /g), m => left(svg) + Number(m[1]))
     const slots = centers(strips)
     const outer = centers(cover).reverse()
     expect(outer).toHaveLength(count)
     for (let i = 0; i < count; i++) expect(slots[i] + outer[i]).toBeCloseTo(0, 2)
     expect(left(cover) - left(strips)).toBeCloseTo(mm.drumTab, 6)
-    expect(cover.match(/class="cut-strip" .*? x="-7"/g)).toHaveLength(2)
+    expect(cover.match(/class="join-tab" x="-7"/g)).toHaveLength(2)
     expect((await sharp(Buffer.from(cover)).resize(480).toBuffer()).length).toBeGreaterThan(1000)
   })
-  it('fits the same physical parts on every page with safe margins', () => {
+  it('scales all parts together on every paper size with safe margins', () => {
     const sizes: Sheet[] = [
       ...Object.keys(papers).map(k => ({ ...defaultSheet, paper: k as keyof typeof papers })),
       { ...defaultSheet, paper: 'custom', width: 346.5, height: 489.6 },
       { ...defaultSheet, paper: 'custom', width: 530, height: 220 },
     ]
-    for (const size of sizes)
-      for (const enlarge of [false, true]) {
-        const sheet = { ...size, enlarge }
-        const band = layout('drum', count, sheet)!
-        expect(layout('cover', count, sheet)).toEqual(band)
-        const base = layout('base', count, sheet)!
-        const disc = layout('disc', count, sheet)!
-        expect(band.bandWidth).toBeLessThanOrEqual(band.width - 20)
-        expect(2 * band.bandHeight + band.factor * 12).toBeLessThan(band.height - 20)
-        expect(band.width).toBeGreaterThan(band.height)
-        expect(disc.width).toBeLessThan(disc.height)
-        expect(disc.diameter).toBeLessThan(disc.width - 20)
-        expect(base.diameter).toEqual(band.diameter)
-        if (!enlarge) expect(disc.diameter).toEqual(mm.diameter[count])
-      }
+    for (const sheet of sizes) {
+      const [a, b] = sheet.paper === 'custom' ? [sheet.width, sheet.height] : papers[sheet.paper]
+      const scale = Math.min(Math.min(a, b) / 210, Math.max(a, b) / 297)
+      const band = layout('drum', count, sheet)!
+      expect(layout('cover', count, sheet)).toEqual(band)
+      const base = layout('base', count, sheet)!
+      const disc = layout('disc', count, sheet)!
+      expect(layout('back', count, sheet)).toEqual(disc)
+      expect(band.bandHeight).toBeCloseTo((mm.drumWall + mm.drumFoot) * band.factor)
+      expect(band.bandWidth).toBeLessThanOrEqual(band.width - 20)
+      expect(2 * band.bandHeight + band.factor * 8).toBeLessThan(band.height - 20)
+      expect(band.width).toBeGreaterThan(band.height)
+      expect(disc.width).toBeLessThan(disc.height)
+      expect(disc.diameter).toBeLessThan(disc.width - 20)
+      expect(base.diameter).toEqual(band.diameter)
+      expect(disc.diameter).toEqual(base.diameter)
+      expect(disc.diameter).toBeCloseTo(10.625 * count * scale, 3)
+    }
     expect(layout('drum', count, { ...defaultSheet, paper: 'custom', width: 209 })).toBeNull()
     expect(layout('disc', count, { ...defaultSheet, paper: 'custom', height: 296 })).toBeNull()
   })
@@ -254,7 +385,14 @@ describe.each(counts)('%i frames', count => {
       const first = JSON.parse(buffer.subarray(20, 20 + buffer.readUint32LE(12)).toString())
       const materials: string[] = first.materials.map((m: { name: string }) => m.name)
       expect(materials).toContain(kind === 'disc' ? 'DiscArt' : 'DrumArt')
-      if (kind === 'drum') expect(materials).toContain('DrumCover')
+      expect(materials).toContain(kind === 'disc' ? 'DiscBack' : 'DrumCover')
+      if (kind === 'drum') {
+        const wall = first.meshes[0].primitives.find(
+          (p: { material: number }) => materials[p.material] === 'DrumArt',
+        )
+        const height = first.accessors[wall.attributes.POSITION].max[1]
+        expect((height * mm.diameter[count]) / 2).toBeCloseTo(mm.drumWall, 4)
+      }
     }
   })
 })

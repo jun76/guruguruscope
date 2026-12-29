@@ -37,32 +37,6 @@ void main(){
   point=position.xy;
   gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
 }`
-// A matte, patterned back helps distinguish the viewing side from the print.
-// All of the slits, gilt stars and the fixed axle are actual model geometry.
-export function nightPaper(count: number) {
-  return new THREE.ShaderMaterial({
-    side: THREE.DoubleSide,
-    vertexShader,
-    fragmentShader: `
-      varying vec2 point;
-      void main(){
-        float r=length(point);
-        float theta=atan(point.x,point.y);
-        float ray=cos(theta*${count}.);
-        float grain=fract(52.982*fract(dot(point,vec2(157.23,685.47))));
-        vec3 color=mix(vec3(.004,.021,.045),vec3(.008,.080,.115),.5+.5*cos(6.*(r-.55)));
-        color*=.97+.09*ray+.11*(grain-.5);
-        color*=.88+.19*dot(point,vec2(-.7,.7));
-        float outer=smoothstep(.953,.959,r)-smoothstep(.982,.985,r);
-        color=mix(color,vec3(.35,.061,.029),outer);
-        color=mix(color,vec3(.84,.41,.09),smoothstep(.977,.99,r));
-        float d=length(vec2(abs(acos(clamp(ray,-1.,1.)))/${count}.,r-.969));
-        color=mix(color,vec3(.93,.59,.21),1.-smoothstep(.008,.014,d));
-        gl_FragColor=vec4(color,1.);
-        #include <colorspace_fragment>
-      }`,
-  })
-}
 function silver(overlay: boolean) {
   return new THREE.ShaderMaterial({
     vertexShader,

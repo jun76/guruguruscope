@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent,
+} from 'react'
 import {
   Box,
   ChevronLeft,
@@ -42,7 +49,7 @@ function Toy({ studio: s, t }: Props) {
   const angle = useRef(0)
   const [failed, setFailed] = useState(false)
   const [painting, setPainting] = useState(true)
-  const { turned, phase, draw, peeking, optics, zoom, slow } = s.player
+  const { turned, phaseAt, draw, peeking, optics, zoom, slow, playing } = s.player
   const tilted = s.mode === 'drum' && turned
   const picture = peeking && optics === 'picture'
   const travel = useRef(0)
@@ -52,12 +59,13 @@ function Toy({ studio: s, t }: Props) {
   const moving = useRef(false)
   const [travelling, setTravelling] = useState(false)
   const [tilting, setTilting] = useState(false)
-  const optical = useRef({ picture, zoom, slow })
+  const optical = useRef({ picture, zoom, slow, playing })
   const redraw = useRef<(() => void) | null>(null)
-  useEffect(() => {
-    optical.current = { picture, zoom, slow }
+  // Pausing can change the exposure without changing the rotor angle.
+  useLayoutEffect(() => {
+    optical.current = { picture, zoom, slow, playing }
     redraw.current?.()
-  }, [picture, zoom, slow])
+  }, [picture, zoom, slow, playing])
   useEffect(() => {
     const start = travel.current,
       from = instant.current,
@@ -115,7 +123,7 @@ function Toy({ studio: s, t }: Props) {
     let lastAngle = NaN
     const repaint = () => {
       if (!active || !visible || !paper.current || optical.current.picture) return
-      const position = phase.current
+      const position = phaseAt(paper.current.count)
       if (position === last && angle.current === lastAngle) return
       last = position
       lastAngle = angle.current
@@ -221,7 +229,7 @@ function Toy({ studio: s, t }: Props) {
       draw.current = null
       redraw.current = null
     }
-  }, [phase, draw])
+  }, [phaseAt, draw])
 
   useEffect(
     () => () => {
@@ -236,10 +244,10 @@ function Toy({ studio: s, t }: Props) {
     setPainting(true)
     // The drawing and the 3D engine can load in parallel. Publish one frame
     // only after we know which renderer can present that exact surface.
-    void Promise.all([paint(s.mode, s.count, s.frames, s.fit), initializing.current])
+    void Promise.all([paint(s.mode, s.rotorCount, s.frames, s.fit), initializing.current])
       .then(async ([texture, view]) => {
         if (!active) return
-        const installed = view && (await view.setSurface(texture).catch(() => false))
+        const installed = view && (await view.setSurface(texture, () => active).catch(() => false))
         if (!active) return
         paper.current = texture
         loaded.current = installed ? texture : null
@@ -257,7 +265,7 @@ function Toy({ studio: s, t }: Props) {
     return () => {
       active = false
     }
-  }, [s.count, s.frames, s.fit, s.mode, draw])
+  }, [s.rotorCount, s.frames, s.fit, s.mode, draw])
   useEffect(() => {
     const start = angle.current,
       target = tilted ? 1 : 0
@@ -348,7 +356,7 @@ function useSpinGesture(s: Studio) {
     return () => area.removeEventListener('wheel', turn)
   }, [ready, wheel])
   function onPointerDown(e: PointerEvent<HTMLDivElement>) {
-    if (!s.ready || !e.isPrimary || e.button !== 0 || drag.current) return
+    if (!p.ready || !e.isPrimary || e.button !== 0 || drag.current) return
     const r = e.currentTarget.getBoundingClientRect()
     let cx = r.left + r.width / 2,
       cy = r.top + r.height * (p.peeking ? 0.5 : 0.425)
@@ -360,7 +368,7 @@ function useSpinGesture(s: Studio) {
       circular = false
       const stage = e.currentTarget.parentElement!.querySelector('.theater')!.getBoundingClientRect()
       const pose = mirrorPose(
-        s.count,
+        s.rotorCount,
         stage.width / stage.height,
         {
           mirror: 1,
@@ -413,13 +421,13 @@ function useSpinGesture(s: Studio) {
     const a = Math.atan2(e.clientY - d.cy, (e.clientX - d.cx) / d.squash)
     const delta = a - d.angle
     let units = d.circular
-      ? (Math.atan2(Math.sin(delta), Math.cos(delta)) * s.count) / (2 * Math.PI)
-      : ((e.clientX - d.x) / d.w) * s.count * 0.53
+      ? (Math.atan2(Math.sin(delta), Math.cos(delta)) * s.rotorCount) / (2 * Math.PI)
+      : ((e.clientX - d.x) / d.w) * s.rotorCount * 0.53
     if (p.slow) {
-      const cam = eyeCamera(s.mode, s.count, d.w / d.h, p.zoom, true)
+      const cam = eyeCamera(s.mode, s.rotorCount, d.w / d.h, p.zoom, true)
       const at = (x: number, y: number) => trace(cam, (x - d.cx) / d.w, (y - d.cy) / d.h).opening
       units = at(e.clientX, e.clientY) - at(d.x, d.y)
-      units -= Math.round(units / s.count) * s.count
+      units -= Math.round(units / s.rotorCount) * s.rotorCount
     }
     const dt = Math.max(8, e.timeStamp - d.time)
     d.v = d.v * 0.36 + (units / dt) * 640
@@ -499,12 +507,12 @@ function Controls({ p, t }: { p: Player; t: Words }) {
           max="2"
           step="0.25"
           value={p.speed}
-          aria-valuetext={p.speed + '×'}
+          aria-valuetext={p.speed.toFixed(1) + '×'}
           style={{ '--progress': ((p.speed - 0.25) * 100) / 1.75 + '%' } as CSSProperties}
           onChange={e => p.setSpeed(e.target.valueAsNumber)}
         />
         <output htmlFor="speed">
-          {p.speed.toFixed(p.speed % 0.5 ? 2 : 1)}
+          {p.speed.toFixed(1)}
           <span>×</span>
         </output>
       </div>
@@ -543,6 +551,7 @@ export function Stage({ studio: s, t }: Props) {
     <section
       className={'stage-card' + (p.wide ? ' wide' : '')}
       id="simulator"
+      data-count={s.rotorCount}
       data-playing={p.playing}
       data-view={p.peeking ? 'peek' : 'spin'}
       data-optics={p.peeking ? p.optics : undefined}
@@ -558,17 +567,17 @@ export function Stage({ studio: s, t }: Props) {
           className="spin-zone"
           {...gesture}
           role="slider"
-          tabIndex={s.ready ? 0 : -1}
+          tabIndex={p.ready ? 0 : -1}
           aria-label={t[s.mode] + ' · ' + t.dragTip}
-          aria-disabled={!s.ready}
+          aria-disabled={!p.ready}
           aria-valuemin={1}
-          aria-valuemax={s.positions}
+          aria-valuemax={p.ready ? s.rotorCount : s.positions}
           aria-valuenow={p.current + 1}
           aria-keyshortcuts="ArrowLeft ArrowRight Space"
           aria-describedby={s.mode === 'disc' && p.turned && !p.peeking ? 'mirror-hint' : undefined}
           title={t.dragTip}
         />
-        {s.ready && frame && (
+        {p.ready && frame && (
           <div className={'eyepiece ' + s.fit}>
             <div className="lens" aria-hidden="true">
               <img draggable="false" src={frame.uri} alt="" />

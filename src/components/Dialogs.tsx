@@ -1,11 +1,10 @@
-import { useEffect, useLayoutEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useLayoutEffect, useId, useRef, useState, type ReactNode } from 'react'
 import {
   BookOpen,
   Check,
   Copy,
-  Download,
-  FileArchive,
   ExternalLink,
+  History,
   Printer,
   Volume2,
   VolumeX,
@@ -15,9 +14,9 @@ import {
 } from 'lucide-react'
 import type { Lang, Words } from '../i18n'
 import type { Studio } from '../core/studio'
-import { latinTitle, portraits, type Mode } from '../core/model'
-import { layout, papers, type Paper, type PrintKind, printSvg, type Sheet } from '../core/print'
-import { drumKit, printName } from '../core/kit'
+import { latinTitle, maxVideoBytes, portraits, type Mode } from '../core/model'
+import type { Sheet } from '../core/sheet'
+import type { PrintKind } from '../core/print'
 import { effect } from '../core/audio'
 import { assemblyArt, guidePicture } from '../art/instructions'
 import { svgUrl } from '../art/shapes'
@@ -152,9 +151,13 @@ function Dialog({
   )
 }
 
-function Instructions({ mode, t }: { mode: Mode; t: Words }) {
+function Instructions({ mode, t }: { mode: Mode | 'insert'; t: Words }) {
   const steps =
-    mode === 'disc' ? [t.discHow1, t.discHow2, t.discHow3] : [t.drumHow1, t.drumHow2, t.drumHow3]
+    mode === 'disc'
+      ? [t.discHow1, t.discHow2, t.discHow3]
+      : mode === 'insert'
+        ? [t.insertJoin, t.insertCurl, t.insertSet]
+        : [t.drumHow1, t.drumHow2, t.drumGlue, t.drumHow3]
   return (
     <div className="assembly">
       <ol>
@@ -201,6 +204,28 @@ export function Help({ studio: s, t, close }: Props) {
         <p className="keyboard-hint">{t.stepHint}</p>
         <h3>{t.make}</h3>
         <Instructions mode={mode} t={t} />
+        {mode === 'drum' && (
+          <details className="picture-help">
+            <summary>{t.changePictures}</summary>
+            <p>{t.insertFit}</p>
+            <Instructions mode="insert" t={t} />
+          </details>
+        )}
+        <section className="toy-history">
+          <h3>
+            <History aria-hidden="true" />
+            {t.historyTitle}
+          </h3>
+          <img
+            key={mode}
+            src={`/art/history-${mode}.webp`}
+            alt={mode === 'disc' ? t.discHistoryArt : t.drumHistoryArt}
+            width={960}
+            height={440}
+            loading="lazy"
+          />
+          <p>{mode === 'disc' ? t.discHistory : t.drumHistory}</p>
+        </section>
       </div>
     </Dialog>
   )
@@ -214,14 +239,20 @@ export function Guide({ studio: s, t, close, lang }: Props & { lang: Lang }) {
     lang,
     mode: s.mode,
     frames: String(s.count),
-    source: 'images',
+    source: 'video',
   }).toString()
   // The helper receives English instructions even when the linked workshop
   // uses another language. Stable control IDs work in every locale.
   const note = [
-    `Create exactly ${s.count} frames of a looping animation for ${latinTitle}.`,
-    'Save each frame as a separate square image with a transparent background. PNG works well. Number the files in order starting at 01. Keep the scale and position consistent. Do not repeat the first frame at the end.',
-    'If you can use a browser, open the link below. Choose Sound off (#sound-off), add all the files to Images (#image-files), then press Spin (#play) to check the loop.',
+    `Create exactly ${s.count} frames of a seamless looping animation for ${latinTitle}.`,
+    `If possible, deliver one animated GIF (up to ${maxVideoBytes / 1_000_000} MB). Make it loop forever with the same delay for each frame.`,
+    `If you cannot make an animated GIF, deliver exactly ${s.count} separate PNG files, one per frame, named 01.png through ${String(s.count).padStart(2, '0')}.png.`,
+    'Use a square canvas, a transparent background, consistent scale and a steady camera. Do not repeat the first frame at the end.',
+    '',
+    'If you can use a browser, open the link below and click #sound-off.',
+    'For a GIF, load it into #video-file, keep the full loop selected and click #sample-video.',
+    'For PNGs, click #source-images and load all files together into #image-files.',
+    'When #play is enabled, click it to check the loop.',
     link.href,
   ].join('\n')
   async function copy() {
@@ -264,19 +295,7 @@ export function Guide({ studio: s, t, close, lang }: Props & { lang: Lang }) {
   )
 }
 
-function useFile(markup: string) {
-  const [file, setFile] = useState<{ url: string; markup: string } | null>(null)
-  useEffect(() => {
-    if (!markup) {
-      setFile(null)
-      return
-    }
-    const uri = URL.createObjectURL(new Blob([markup], { type: 'image/svg+xml;charset=utf-8' }))
-    setFile({ url: uri, markup })
-    return () => URL.revokeObjectURL(uri)
-  }, [markup])
-  return file?.markup === markup ? file.url : ''
-}
+const PrintPanel = lazy(() => import('./PrintPanel'))
 
 export function PrintDialog({
   studio: s,
@@ -286,195 +305,40 @@ export function PrintDialog({
   setSheet,
 }: Props & { sheet: Sheet; setSheet: (sheet: Sheet) => void }) {
   const [kind, setKind] = useState<PrintKind>(s.mode)
-  const [loaded, setLoaded] = useState('')
-  const [error, setError] = useState(false)
-  const [kitFailed, setKitFailed] = useState(false)
-  const update = (newValues: Partial<Sheet>) => setSheet({ ...sheet, ...newValues })
-  const page = layout(kind, s.count, sheet)
-  const valid = !!page
-  const svg = useMemo(
-    () => (valid ? printSvg({ kind, count: s.count, frames: s.frames, fit: s.fit, sheet, t }) : ''),
-    [kind, s.count, s.frames, s.fit, valid, sheet, t],
-  )
-  const url = useFile(svg)
-  const name = printName(kind, s.count, sheet)
-  function saveSet() {
-    setKitFailed(false)
-    try {
-      const bytes = drumKit({ kind: 'drum', count: s.count, frames: s.frames, fit: s.fit, sheet, t })
-      const file = new Blob([bytes.buffer as ArrayBuffer], { type: 'application/zip' })
-      const link = document.createElement('a')
-      link.href = URL.createObjectURL(file)
-      link.download = printName('drum', s.count, sheet).replace('.svg', '-kit.zip')
-      document.body.append(link)
-      link.click()
-      link.remove()
-      setTimeout(() => URL.revokeObjectURL(link.href), 30000)
-      effect('ding')
-    } catch {
-      setKitFailed(true)
-    }
-  }
   return (
     <Dialog title={t.printTitle} icon={<Printer />} name="print-dialog" t={t} close={close}>
-      <div className="print-grid">
-        <div className="proof">
-          {page && url && (
-            <>
-              <style>{`@media print { @page { size: ${page.width}mm ${page.height}mm; margin: 0; } }`}</style>
-              <img
-                id="print-preview"
-                key={url}
-                alt={t.preview}
-                src={url}
-                onLoad={() => {
-                  setLoaded(url)
-                  setError(false)
-                }}
-                onError={() => setError(true)}
-              />
-              <div>
-                {page.width} × {page.height} mm
-              </div>
-            </>
-          )}
-          {error && (
-            <p role="alert" className="issue">
-              {t.printError}
-            </p>
-          )}
-        </div>
-        <div className="sheet-settings">
-          {s.mode === 'drum' && (
-            <>
-              <div className="options parts" role="group" aria-label={t.parts}>
-                <button id="print-strips" aria-pressed={kind === 'drum'} onClick={() => setKind('drum')}>
-                  {t.bands}
-                </button>
-                <button id="print-base" aria-pressed={kind === 'base'} onClick={() => setKind('base')}>
-                  {t.base}
-                </button>
-                <button
-                  id="print-cover"
-                  aria-pressed={kind === 'cover'}
-                  onClick={() => setKind('cover')}
-                >
-                  {t.cover}
-                </button>
-              </div>
-              <p className="sheet-hint">{kind === 'cover' ? t.coverText : t.both + ' ' + t.extraPart}</p>
-            </>
-          )}
-          <label htmlFor="paper" className="paper-title">
-            {t.paper}
-          </label>
-          <select
-            id="paper"
-            name="paper"
-            value={sheet.paper}
-            onChange={e => update({ paper: e.target.value as Paper })}
-          >
-            {Object.entries(papers).map(([name, pair]) => (
-              <option key={name} value={name}>
-                {name}　{pair.join(' × ')} mm
-              </option>
-            ))}
-            <option value="custom">{t.custom}</option>
-          </select>
-          {sheet.paper === 'custom' && (
-            <div className="custom">
-              {(['width', 'height'] as const).map(key => (
-                <label key={key}>
-                  {t[key]} (mm)
-                  <input
-                    id={'paper-' + key}
-                    type="number"
-                    min={210}
-                    step="any"
-                    inputMode="decimal"
-                    value={sheet[key] || ''}
-                    onChange={e => update({ [key]: Number(e.target.value) })}
-                  />
-                </label>
+      <Suspense
+        fallback={
+          <p className="dialog-content" role="status">
+            {t.working}…
+          </p>
+        }
+      >
+        <PrintPanel studio={s} t={t} sheet={sheet} setSheet={setSheet} kind={kind} setKind={setKind} />
+      </Suspense>
+      <details className="fold">
+        <summary>{kind === 'insert' ? t.changePictures : t.make}</summary>
+        {sheet.giant && kind !== 'insert' && (
+          <div className="join-guide">
+            <div aria-hidden="true" className="join-map">
+              {[1, 2, 3, 4].map(n => (
+                <span key={n}>{n}</span>
               ))}
             </div>
-          )}
-          {page ? (
-            <div className="measure">
-              {t.diameter} <b>{page.diameter}</b> mm
+            <div>
+              <strong>{s.mode === 'disc' ? t.front + ' · ' + t.back : t.base}</strong>
+              <p>
+                {t.tileCut} {t.tileGlue}
+              </p>
+              {s.mode === 'drum' && (
+                <p>
+                  {t.giantWrap} {t.giantRing}
+                </p>
+              )}
             </div>
-          ) : (
-            <p role="alert" className="issue">
-              {t.sizeError}
-            </p>
-          )}
-          {sheet.paper !== 'A4' && (
-            <label className="check">
-              <input
-                type="checkbox"
-                id="enlarge"
-                checked={sheet.enlarge}
-                onChange={e => update({ enlarge: e.target.checked })}
-              />
-              {t.fitSheet}
-            </label>
-          )}
-          {kind === 'disc' && (
-            <label className="check">
-              <input
-                type="checkbox"
-                id="mirror"
-                checked={sheet.mirror}
-                onChange={e => update({ mirror: e.target.checked })}
-              />
-              {t.mirror}
-            </label>
-          )}
-          <p className="sheet-hint">{t.scaleText}</p>
-          <div className="print-actions">
-            {valid && url ? (
-              <a
-                className="primary"
-                id="download-svg"
-                href={url}
-                download={name}
-                onClick={() => effect('ding')}
-              >
-                <Download />
-                {t.save}
-              </a>
-            ) : (
-              <button className="primary" disabled>
-                <Download />
-                {t.save}
-              </button>
-            )}
-            <button
-              className="plain"
-              id="print-now"
-              disabled={!valid || !url || loaded !== url}
-              onClick={() => window.print()}
-            >
-              <Printer />
-              {t.print}
-            </button>
           </div>
-          {s.mode === 'drum' && (
-            <button id="download-kit" className="mini-link" disabled={!valid} onClick={saveSet}>
-              <FileArchive />
-              {t.saveKit}
-            </button>
-          )}
-          {kitFailed && (
-            <p role="alert" className="issue">
-              {t.kitError}
-            </p>
-          )}
-        </div>
-      </div>
-      <details className="fold">
-        <summary>{t.make}</summary>
-        <Instructions mode={s.mode} t={t} />
+        )}
+        <Instructions mode={kind === 'insert' ? 'insert' : s.mode} t={t} />
       </details>
     </Dialog>
   )

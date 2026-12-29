@@ -1,11 +1,11 @@
-import { discArt, drumArt, drumCover, svgScene } from './toys'
+import { discArt, discBackArt, drumArt, drumCover, svgScene } from './toys'
 import { type Count, type Fit, type Frame, type Mode, mm } from '../core/model'
 
 export type Surface = {
   mode: Mode
   count: Count
   artwork: HTMLCanvasElement
-  cover?: HTMLCanvasElement
+  cover: HTMLCanvasElement
 }
 
 export async function rasterize(svg: string) {
@@ -41,8 +41,11 @@ export async function rasterize(svg: string) {
 
 export async function paint(mode: Mode, count: Count, frames: Frame[], fit: Fit): Promise<Surface> {
   if (mode === 'disc') {
-    const artwork = await rasterize(svgScene(1000, 1000, discArt(count, frames, fit), 1536))
-    return { mode, count, artwork }
+    const [artwork, cover] = await Promise.all([
+      rasterize(svgScene(1000, 1000, discArt(count, frames, fit), 1536)),
+      rasterize(svgScene(1000, 1000, discBackArt(count), 1024)),
+    ])
+    return { mode, count, artwork, cover }
   }
   const width = mm.diameter[count] * Math.PI
   const [artwork, cover] = await Promise.all([

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { effect } from './audio'
 import { wrap } from './model'
 import type { Optics } from '../art/optics'
@@ -15,6 +15,7 @@ export function usePlayer(count: number, ready: boolean) {
   const [wide, setWide] = useState(false)
   const [turned, setTurned] = useState(false)
   const phase = useRef(0)
+  const slots = useRef(count)
   const draw = useRef<(() => void) | null>(null)
   const fling = useRef(0)
   const wheelLeft = useRef(0)
@@ -22,14 +23,20 @@ export function usePlayer(count: number, ready: boolean) {
     cancelAnimationFrame(fling.current)
     wheelLeft.current = 0
   }, [])
-  const seek = useCallback(
-    (n: number) => {
-      phase.current = wrap(n, count)
-      setCurrent(wrap(Math.round(n), count))
-      draw.current?.()
-    },
-    [count],
-  )
+  // Position is measured in frame pitches. Keep the same fraction of a turn
+  // when changing the count, including while the previous model is on screen.
+  const phaseAt = useCallback((n: number) => phase.current * (n / slots.current), [])
+  const seek = useCallback((n: number) => {
+    phase.current = wrap(n, slots.current)
+    setCurrent(wrap(Math.round(n), slots.current))
+    draw.current?.()
+  }, [])
+  useLayoutEffect(() => {
+    if (slots.current === count) return
+    const next = phaseAt(count)
+    slots.current = count
+    seek(next)
+  }, [count, phaseAt, seek])
   const halt = useCallback(() => {
     cancelMotion()
     setPlaying(false)
@@ -189,6 +196,7 @@ export function usePlayer(count: number, ready: boolean) {
     setZoom,
     setPeeking,
     phase,
+    phaseAt,
     draw,
     seek,
     goTo,

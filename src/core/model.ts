@@ -20,6 +20,7 @@ export type Fit = 'contain' | 'cover'
 export type Frame = {
   name: string
   uri: string
+  sampleTime?: number
   // Only our own vector drawings have this field. Imported files are always rasterized.
   drawing?: string
 }

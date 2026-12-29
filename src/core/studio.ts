@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { effect } from './audio'
 import {
   type Count,
@@ -25,6 +25,8 @@ const initial = initialOptions(window.location.search)
 export function useStudio() {
   const [mode, setMode] = useState<Mode>(initial.mode)
   const [count, setCount] = useState<Count>(initial.count)
+  const [requestedCount, changeCount] = useState<Count | null>(null)
+  const [retainedCount, setRetainedCount] = useState<Count | null>(null)
   const [source, setSource] = useState<Source>(initial.source)
   const [sample, setSample] = useState<Sample>(initial.sample)
   const [bank, setBank] = useState<FrameBank>(() => ({
@@ -52,10 +54,11 @@ export function useStudio() {
   const frames = bank[source] ?? loop
   const busy = progress !== null
   const ready = frames.length === count && !busy
-  // Imported frames also stay selectable if the user shrinks the toy.
-  // Playback is disabled until the picture count matches the slot count.
+  // While a replacement loop is being prepared, keep spinning the complete
+  // original. Only a matching set can be printed or saved.
+  const rotorCount = retainedCount ?? count
   const positions = Math.max(count, frames.length)
-  const player = usePlayer(positions, ready)
+  const player = usePlayer(retainedCount ?? positions, ready || retainedCount !== null)
   const artworkFit = source === 'examples' ? 'contain' : fit
   useEffect(
     () => () => {
@@ -83,6 +86,8 @@ export function useStudio() {
     stopPreview()
     job.current?.abort()
     job.current = null
+    if (retainedCount !== null && source === 'video') setCount(retainedCount)
+    setRetainedCount(null)
     setProgress(null)
     setError(null)
     setReplacement(null)
@@ -98,15 +103,30 @@ export function useStudio() {
     player.setTurned(false)
     effect('pop')
   }
-  function changeCount(n: Count) {
+  // A browser agent can start playback and click several sizes in one batch.
+  // Apply just the final choice with the latest playback state, before paint.
+  useLayoutEffect(() => {
+    if (requestedCount === null) return
+    const n = requestedCount
+    changeCount(null)
     if (n === count) return
-    reset(source === 'examples')
+    const live = player.playing
+    if (live) cancel()
+    else reset(source === 'examples')
+    setEditing(!live && source === 'images' && frames.length > n)
     setCount(n)
     setBackup(null)
-    setBank(prev => ({ ...prev, examples: null, video: [] }))
-    if (source === 'images' && frames.length > n) setEditing(true)
+    setBank(prev => ({
+      ...prev,
+      examples: null,
+      video: live && source === 'video' ? prev.video : [],
+    }))
+    if (live && source !== 'examples' && n !== rotorCount) {
+      setRetainedCount(rotorCount)
+      if (source === 'video') void extract(n)
+    }
     effect('pop')
-  }
+  }, [requestedCount])
   function changeSource(s: Source) {
     if (source === s) return
     reset()
@@ -130,13 +150,11 @@ export function useStudio() {
     }
     player.play()
   }
-  function startJob() {
-    cancel()
+  function startJob(keepPlaying = false) {
+    if (!keepPlaying) reset(true)
     const abort = new AbortController()
     job.current = abort
     setProgress(0)
-    player.goTo(0)
-    setEditing(false)
     return abort.signal
   }
   async function addPictures(files: File[], index: number | null = null) {
@@ -232,20 +250,27 @@ export function useStudio() {
     }
     setError(null)
   }
-  async function extract() {
-    if (!clip || busy || range[0] >= range[1]) return
-    const signal = startJob()
+  async function extract(target = count) {
+    const resizing = target !== count
+    if (!clip || (busy && !resizing) || range[0] >= range[1]) return
+    const signal = startJob(resizing)
     try {
       const captured = clip.gif
-        ? await sampleGif(clip.gif, range[0], range[1], count, signal, setProgress)
-        : await sampleVideo(clip.url, range[0], range[1], count, signal, setProgress)
+        ? await sampleGif(clip.gif, range[0], range[1], target, signal, setProgress)
+        : await sampleVideo(clip.url, range[0], range[1], target, signal, setProgress)
       if (signal.aborted) return
       setFrames(captured)
-      effect('ding')
+      if (!resizing) effect('ding')
     } catch {
-      if (!signal.aborted) setError(clip.gif ? 'badGif' : 'badVideo')
+      if (!signal.aborted) {
+        if (resizing) setCount(rotorCount)
+        setError(clip.gif ? 'badGif' : 'badVideo')
+      }
     } finally {
-      if (!signal.aborted) setProgress(null)
+      if (!signal.aborted) {
+        setRetainedCount(null)
+        setProgress(null)
+      }
     }
   }
   function moveFrame(from: number, to: number) {
@@ -256,6 +281,7 @@ export function useStudio() {
     effect('pop')
   }
   function removeImage(index: number) {
+    setRetainedCount(null)
     setBackup(frames)
     const next = frames.filter((_, i) => i !== index)
     setFrames(next)
@@ -280,6 +306,7 @@ export function useStudio() {
   return {
     mode,
     count,
+    rotorCount,
     source,
     sample,
     frames,

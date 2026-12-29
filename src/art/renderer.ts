@@ -6,7 +6,7 @@ import { tau } from './shapes'
 import { createEyepiece } from './eyeShader'
 import { eyeCamera, type View } from './optics'
 import { mirrorPose, sightFade, slotFocus } from './mirrorPose'
-import { standingMirror, nightPaper } from './standingMirror'
+import { standingMirror } from './standingMirror'
 
 const loader = new GLTFLoader()
 const assets = new Map<string, Promise<THREE.Group>>()
@@ -102,7 +102,7 @@ export function createTheater(canvas: HTMLCanvasElement) {
     toy.clear()
   }
 
-  async function setSurface(surface: Surface) {
+  async function setSurface(surface: Surface, isCurrent = () => true) {
     const { count, mode, artwork, cover } = surface
     const ticket = ++seq
     const [base, rotor, glass] = await Promise.all([
@@ -110,7 +110,9 @@ export function createTheater(canvas: HTMLCanvasElement) {
       model(mode + '-' + count),
       mode === 'disc' ? model('disc-mirror').catch(() => null) : null,
     ])
-    if (ticket !== seq) return false
+    // A new frame count may already be painting while its model is still
+    // queued. Do not replace the visible wheel with a superseded one.
+    if (ticket !== seq || !isCurrent()) return false
     clear()
     spec = surface
     const foot = base.clone()
@@ -148,19 +150,13 @@ export function createTheater(canvas: HTMLCanvasElement) {
     const cap = foot.getObjectByName(mode === 'disc' ? 'DiscCap' : 'DrumBase')
     if (cap) moving.add(cap)
     const front = texture(artwork)
-    maps.push(front)
-    const outside = cover ? texture(cover) : undefined
-    if (outside) maps.push(outside)
+    const outside = texture(cover)
+    maps.push(front, outside)
     wheel.traverse(o => {
       if (!(o instanceof THREE.Mesh)) return
       const id = o.material.name
-      if (mode === 'disc' && id.replace('_', ' ') === 'Midnight enamel') {
-        o.material = nightPaper(count)
-        inks.push(o.material)
-        return
-      }
-      if (!['DiscArt', 'DrumArt', 'DrumCover'].includes(id)) return
-      const map = id === 'DrumCover' ? outside : front
+      if (!['DiscArt', 'DiscBack', 'DrumArt', 'DrumCover'].includes(id)) return
+      const map = id === 'DrumCover' || id === 'DiscBack' ? outside : front
       const shaded = new THREE.MeshStandardMaterial({
         map,
         roughness: 0.86,
@@ -179,7 +175,7 @@ export function createTheater(canvas: HTMLCanvasElement) {
   function draw(
     phase: number,
     side: number,
-    view: View = { zoom: 34, travel: 0, instant: 0, slow: false, mirror: 0 },
+    view: View = { zoom: 34, travel: 0, instant: 0, slow: false, mirror: 0, playing: false },
   ) {
     if (!spec) return
     const w = canvas.clientWidth,

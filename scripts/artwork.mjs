@@ -10,9 +10,16 @@ await sharp(art + 'brush-logo.png')
   .resize({ width: 1000 })
   .webp({ quality: 94 })
   .toFile('public/art/logo.webp')
+const clear = { r: 0, g: 0, b: 0, alpha: 0 }
+// Keep the full illustration and reserve equal space when switching stories.
+for (const name of ['history-disc', 'history-drum']) {
+  await sharp(art + name + '.png')
+    .resize(960, 440, { fit: 'contain', background: clear })
+    .webp({ quality: 84, alphaQuality: 90, smartSubsample: true, effort: 5 })
+    .toFile('public/art/' + name + '.webp')
+}
 // Reserve the tent's space on the same canvas as the Japanese wordmark.
 // This keeps the layout and clipping identical while the next image loads.
-const clear = { r: 0, g: 0, b: 0, alpha: 0 }
 await sharp(art + 'brush-logo-latin.png')
   .trim({ threshold: 12 })
   .resize(840, 195, { fit: 'contain', background: clear })

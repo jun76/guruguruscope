@@ -1,5 +1,6 @@
 import { dot, group, line, move, repeat, shape, star, turn } from './shapes'
-import type { Mode } from '../core/model'
+import { mm, type Mode } from '../core/model'
+import { armAngles, baseOutline } from '../core/drumPattern'
 
 // Small printable assembly illustrations. The colors correspond to the real pieces.
 const ink = '#17344a',
@@ -22,18 +23,26 @@ const eye = move(
     line('M-14-10Q-2-18 16-18', ink, 3),
 )
 
+const tip = 39 * (1 - mm.discSlitDepth)
 function wheel(back = false) {
   return (
     dot(0, 0, 39, ink) +
     dot(0, 0, 37, back ? ink : red) +
     (back
-      ? ''
+      ? dot(0, 0, 36, gold) +
+        dot(0, 0, 34.5, ink) +
+        repeat(8, i => turn(i * 45, 0, 0, star(0, -23, 4.8, gold, 4))) +
+        dot(0, 0, 15, teal) +
+        dot(0, 0, 12, pale) +
+        repeat(8, i => turn(i * 45, 0, 0, shape('M0 0L-2.4-12H2.4Z', red)))
       : dot(0, 0, 34, pale) +
         repeat(8, i => turn(i * 45, 0, 0, dot(0, -26, 4.4, ink) + dot(1, -28, 1.2, 'white'))) +
         dot(0, 0, 18, teal) +
         dot(0, 0, 15, pale) +
         repeat(10, i => turn(i * 36, 0, 0, shape('M0 0L-2.4-15H2.4Z', red)))) +
-    repeat(8, i => turn(i * 45 + 22.5, 0, 0, line('M0-39V-29', back ? 'white' : ink, 2.6))) +
+    repeat(8, i =>
+      turn(i * 45 + 22.5, 0, 0, shape(`M-2.6-40L0 -${tip} 2.6-40Z`, 'white') + dot(0, -tip, 1.6, red)),
+    ) +
     dot(0, 0, 4.9, gold) +
     dot(0, 0, 1.7, ink)
   )
@@ -56,20 +65,44 @@ function scissors(x: number, y: number) {
     ),
   )
 }
-function band() {
+function band(row: number) {
   return (
-    shape('M0 0H117V27H0Z', ink) +
-    shape('M1 13H116V26H1Z', pale) +
-    repeat(4, i => move(15 + i * 28.8, 0, line('M0 3V10', 'white', 2.8) + star(0, 19.5, 5, red)))
+    shape('M0 0H119V23H0Z', ink) +
+    shape('M1 11H112V22H1Z', pale) +
+    shape('M112 0H119V23H112Z', gold) +
+    repeat(4, i => move(14 + i * 28, 0, shape('M-3 0L0 10 3 0Z', 'white') + star(0, 16.5, 5, red))) +
+    (row ? [56] : [19, 93])
+      .map(x => move(x, 23, shape('M-10 0H10L7 7H-7Z', gold) + ray('M-10 0H10')))
+      .join('')
+  )
+}
+function baseIcon() {
+  return (
+    `<path d="${baseOutline(8)}" fill="${pale}" stroke="${ink}" stroke-width="3"/>` +
+    armAngles
+      .map(a =>
+        turn(
+          a,
+          0,
+          0,
+          shape('M-9-39Q0-42 9-39L7-32H-7Z', gold) +
+            dot(0, -25, 4.5, '#006d96') +
+            dot(0, -25, 1.7, 'white'),
+        ),
+      )
+      .join('') +
+    dot(0, 0, 10, teal) +
+    dot(0, 0, 7, gold) +
+    line('M-4 0H4M0-4V4', ink, 2.6)
   )
 }
 function cut(mode: Mode) {
-  if (mode === 'disc') return move(75, 53, wheel()) + scissors(126, 63)
+  if (mode === 'disc') return move(53, 47, wheel(true)) + move(88, 55, wheel()) + scissors(139, 63)
   return (
-    move(17, 12, band()) +
-    move(17, 44, band()) +
-    move(69, 81, dot(0, 0, 37, ink, 11) + dot(0, 0, 34, pale, 9) + dot(0, 0, 3, red, 1.8)) +
-    scissors(137, 59)
+    move(13, 4, band(0)) +
+    move(13, 39, band(1)) +
+    move(69, 87, group('scale(1.02 .38)', baseIcon())) +
+    scissors(145, 56)
   )
 }
 function spindle() {
@@ -113,76 +146,154 @@ function mirror() {
     shape('M108 40L124 18 129 17 107 51ZM138 83L159 52 158 59 142 82Z', '#e5fbff') +
     move(133.5, 50, group('scale(.52 .7)', wheel()))
   const back =
-    move(
-      70,
-      58,
-      group(
-        'scale(.425 .94)',
-        turn(22.5, 0, 0, wheel(true)) +
-          repeat(8, i => turn(i * 45 + 22.5, 0, 0, star(0, -22, 4.4, gold, 4))),
-      ),
-    ) +
+    move(70, 58, group('scale(.425 .94)', turn(22.5, 0, 0, wheel(true)))) +
     line('M70 58V98', '#b17035', 5) +
     dot(70, 58, 4.6, gold) +
     dot(70, 58, 2.3, red) +
     dot(70, 97, 12, red, 4) +
     dot(70, 95, 9, gold, 2) +
-    line('M70 21V30', pale, 3)
+    shape(`M68.8 20H71.2L70 ${58 - 0.94 * tip}Z`, pale)
   return (
     stand +
     back +
     group('matrix(-1 0 0 1 176 -13)', eye) +
-    ray('M41 22L124 31') +
-    arrow(124, 31, 6) +
+    ray('M41 26L129 31') +
+    arrow(129, 31, 3) +
     line('M47 39Q32 60 46 79', red, 3) +
     arrow(47, 80, 55)
   )
 }
-function wall() {
-  return (
-    dot(0, -20, 50, ink, 15) +
-    dot(0, -19, 47, pale, 13) +
-    shape('M-49-22Q0-43 49-22L48-14Q0-31-48-14Z', ink) +
-    repeat(5, i =>
-      move((i - 2) * 18, (i - 2) ** 2 * 1.3, line('M0-31V-25', 'white', 2) + star(0, -17, 4, red)),
-    ) +
-    shape('M-50-20C-45 0 45 0 50-20V19C48 39-48 39-50 19Z', ink) +
-    shape('M-49 1C-30 16 30 16 49 1V19C39 36-39 36-49 19Z', red) +
-    repeat(5, i =>
-      move((i - 2) * 19, (i - 2) ** 2 * -1.4, line('M0-3V7', 'white', 2.8) + star(0, 20, 6, gold)),
+function wall(inside = '') {
+  const rim = (side: number) => {
+    const y = (x: number) => -20 + side * 14 * (1 - (x / 50) ** 2)
+    return (
+      'M-50-20' +
+      repeat(5, i => {
+        const x = (i - 2) * 19
+        return `L${x - 3.5} ${y(x - 3.5)}L${x} ${y(x) + 14}L${x + 3.5} ${y(x + 3.5)}`
+      }) +
+      'L50-20'
     )
+  }
+  return (
+    shape(rim(-1) + 'V12H-50Z', ink) +
+    shape('M-49-4Q0-32 49-4V17H-49Z', pale) +
+    repeat(5, i => move((i - 2) * 18, (i - 2) ** 2 * 1.6, star(0, -12, 4.4, red))) +
+    inside +
+    shape(rim(1) + 'V19C48 39-48 39-50 19Z', ink) +
+    shape('M-49 -2Q0 24 49-2V19C39 36-39 36-49 19Z', red) +
+    repeat(5, i => move((i - 2) * 19, (i - 2) ** 2 * -1.5, star(0, 20, 6, gold)))
   )
 }
 function join() {
   return (
-    move(91, 43, group('scale(1 .88)', wall())) +
+    move(91, 40, group('scale(1 .92)', wall())) +
     line('M38 42Q8 36 22 15', red, 3) +
     arrow(23, 15, -52) +
     line('M145 42Q174 36 159 15', red, 3) +
     arrow(159, 15, -130) +
-    dot(91, 89, 52, ink, 10) +
-    dot(91, 89, 49, pale, 8) +
-    line('M91 71V84', teal, 2.8) +
-    arrow(91, 82, 90)
+    repeat(3, i =>
+      move(
+        91 + (i - 1) * 40,
+        69 - (i - 1) ** 2 * 6,
+        shape('M-10 0H10L7 14H-7Z', gold) + ray('M-10 0H10'),
+      ),
+    ) +
+    line('M64 86Q86 103 104 85', teal, 3) +
+    arrow(104, 85, -55)
   )
 }
-function drum() {
+function glueBase() {
+  const bottle =
+    shape('M-12-18H12V6L5 12H-5L-12 6Z', ink) +
+    shape('M-10-16H10V5L4 10H-4L-10 5Z', pale) +
+    shape('M-7 9H7L1 23H-1Z', red) +
+    shape('M-10-12H10V2H-10Z', teal) +
+    star(0, -5, 6, 'white', 4) +
+    dot(0, 29, 3, teal, 4)
   return (
-    dot(74, 92, 29, red, 6) +
-    shape('M53 91L69 84 70 64H78L79 84 96 91Z', '#cc7922') +
-    dot(74, 80, 7, gold, 4) +
-    move(74, 43, wall()) +
-    eye +
-    ray('M140 35L79 28') +
-    arrow(80, 28, 185) +
-    line('M34 75Q42 88 57 85', red, 3) +
-    arrow(59, 85)
+    move(77, 83, group('scale(1.38 .46) rotate(180)', baseIcon())) +
+    move(77, 28, group('scale(1.12 .7)', wall())) +
+    repeat(3, i => {
+      const x = 77 + (i - 1) * 45
+      const y = i === 1 ? 51 : 45
+      const end = i === 1 ? 92 : 68
+      return (
+        move(x, y, shape('M-10 0H10L7 6H-7Z', gold)) +
+        line(`M${x} ${y + 8}V${end}`, teal, 3) +
+        arrow(x, end, 90)
+      )
+    }) +
+    move(151, 55, turn(31, 0, 0, bottle))
+  )
+}
+function hangingDrum() {
+  const strings =
+    line('M-39 13L0-73 39 13M0-73V23', 'white', 4) +
+    line('M-39 13L0-73 39 13M0-73V23M0-73V-84', '#006d96', 2.5) +
+    dot(0, -73, 4.8, teal)
+  return (
+    move(74, 70, group('scale(1 .8)', wall(strings))) +
+    move(0, 24, eye) +
+    ray('M140 59L84 57') +
+    arrow(84, 57, 185) +
+    line('M18 81Q8 94 40 97', red, 3) +
+    arrow(40, 97, 10)
+  )
+}
+
+function tapeBack() {
+  const piece = shape('M0 0H70V32H0Z', ink) + shape('M2 2H68V30H2Z', pale)
+  return (
+    move(19, 45, piece + move(70, 0, piece)) +
+    shape(
+      'M63 49L69 46 76 49 83 46 90 49 97 46 104 49 111 46 116 49V74L110 71 103 74 96 71 89 74 82 71 75 74 68 71 63 74Z',
+      silver,
+    ) +
+    line('M89 46V76', teal, 1.5) +
+    move(
+      84,
+      23,
+      dot(0, 0, 18, ink) +
+        dot(1, 0, 16, teal) +
+        dot(1, 0, 10, pale) +
+        dot(1, 0, 7, 'white') +
+        shape('M2 11Q28 21 42 8L45 16Q28 27 1 18Z', teal),
+    ) +
+    line('M37 89H73M142 89H105', red, 3) +
+    arrow(73, 89) +
+    arrow(105, 89, 180)
+  )
+}
+function tuckInside() {
+  const curl =
+    shape('M-44 0C-44-20 44-20 44 0V21C45 40-44 40-44 21Z', teal) +
+    shape('M-41 0C-41-16 41-16 41 0V20C28 6-28 6-41 20Z', pale) +
+    repeat(5, i => star((i - 2) * 16, -2 + (i - 2) ** 2 * 1.3, 5.7, red)) +
+    shape('M-44 0Q-35 12-4 13V33Q-38 31-44 21ZM44 0Q36 10 6 12V33Q38 31 44 21Z', gold)
+  return (
+    move(89, 76, group('scale(1.15 .77)', wall())) +
+    move(89, 18, curl) +
+    line('M25 18V54M153 18V54', red, 3.5) +
+    arrow(25, 54, 90) +
+    arrow(153, 54, 90)
+  )
+}
+function matchTips() {
+  return (
+    shape('M14 8H28L40 51 52 8H78L90 51 102 8H128L140 51 152 8H166V99H14Z', ink) +
+    shape('M16 55H164V97H16Z', pale) +
+    shape('M16 55H164V59H16ZM16 93H164V97H16Z', gold) +
+    repeat(3, i => move(40 + 50 * i, 0, shape('M-6 62L0 55 6 62Z', ink) + star(0, 77, 14, red))) +
+    line('M90 10V32', red, 3.5) +
+    arrow(90, 32, 90)
   )
 }
 
 export const assemblyArt = {
   disc: [cut('disc'), spindle(), mirror()],
-  drum: [cut('drum'), join(), drum()],
+  drum: [cut('drum'), join(), glueBase(), hangingDrum()],
+  insert: [tapeBack(), tuckInside(), matchTips()],
 }
 export function guidePicture(body: string) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 106">${body}</svg>`

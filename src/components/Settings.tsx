@@ -12,9 +12,11 @@ import {
   WandSparkles,
   X,
 } from 'lucide-react'
-import { counts, maxVideoBytes, mm, modes, portraits, samples, sources } from '../core/model'
+import { counts, maxVideoBytes, modes, portraits, samples, sources } from '../core/model'
 import { imageAccept, videoAccept } from '../core/media'
 import { gifIndex, gifRenderer } from '../core/gif'
+import { displayNumber } from '../core/display'
+import { DecimalInput } from './DecimalInput'
 import { format, type Words } from '../i18n'
 import type { Studio } from '../core/studio'
 
@@ -44,39 +46,6 @@ function Crop({ studio: s, t }: Props) {
       />
       {t.crop}
     </label>
-  )
-}
-
-function TimeInput({
-  id,
-  time,
-  duration,
-  change,
-}: {
-  id: string
-  time: number
-  duration: number
-  change: (n: number) => void
-}) {
-  const [draft, setDraft] = useState<string | null>(null)
-  return (
-    <input
-      id={id}
-      type="number"
-      min="0"
-      step="any"
-      max={Math.ceil(duration * 1000) / 1000}
-      value={draft ?? Number(time.toFixed(3))}
-      inputMode="decimal"
-      onBlur={() => setDraft(null)}
-      onKeyDown={e => {
-        if (e.key === 'Enter') e.currentTarget.blur()
-      }}
-      onChange={e => {
-        setDraft(e.target.value)
-        if (Number.isFinite(e.target.valueAsNumber)) change(e.target.valueAsNumber)
-      }}
-    />
   )
 }
 
@@ -267,10 +236,17 @@ function VideoEditor({ studio: s, t }: Props) {
                 max={clip.duration}
                 step={gif ? 0.01 : 'any'}
                 value={s.range[i]}
+                aria-valuetext={displayNumber(s.range[i]) + ' ' + t.seconds}
                 onChange={e => choose(i, e.target.valueAsNumber)}
                 style={{ '--progress': (100 * s.range[i]) / clip.duration + '%' } as CSSProperties}
               />
-              <TimeInput id={id} time={s.range[i]} duration={clip.duration} change={n => choose(i, n)} />
+              <DecimalInput
+                id={id}
+                min={0}
+                max={clip.duration}
+                value={s.range[i]}
+                change={n => choose(i, n)}
+              />
               <span>{t.seconds}</span>
             </div>
           )
@@ -397,6 +373,11 @@ function Upload({ studio: s, t }: Props) {
           <span>{images ? (n ? format(t.left, more) : format(t.required, s.count)) : t.limit}</span>
         </button>
       )}
+      {images && s.rotorCount !== s.count && (
+        <div role="status" className="extra-note">
+          {format(t.previewCount, s.rotorCount)}
+        </div>
+      )}
       {images && n === 0 && (
         <div className="extra-note">
           {t.imageTypes}
@@ -447,7 +428,12 @@ function Upload({ studio: s, t }: Props) {
   )
 }
 
-export function Settings({ studio: s, t, onPrint }: Props & { onPrint: () => void }) {
+export function Settings({
+  studio: s,
+  t,
+  diameter,
+  onPrint,
+}: Props & { diameter: number | undefined; onPrint: () => void }) {
   return (
     <aside id="setup" className="ticket" aria-label={t.setup} inert={s.player.wide}>
       <div className="step" role="group" aria-labelledby="setup-1">
@@ -471,9 +457,11 @@ export function Settings({ studio: s, t, onPrint }: Props & { onPrint: () => voi
       </div>
       <div className="step" role="group" aria-labelledby="setup-2">
         <Title n={2} label={t.frameCount}>
-          <span className="diameter">
-            {t.diameter} <b>{mm.diameter[s.count] / 10}</b> cm
-          </span>
+          {diameter !== undefined && (
+            <span className="diameter">
+              {t.diameter} <b>{displayNumber(diameter / 10)}</b> cm
+            </span>
+          )}
         </Title>
         <div className="counts">
           {counts.map(n => (

@@ -5,8 +5,8 @@ import { Settings } from './components/Settings'
 import { Film } from './components/Film'
 import { Guide, Help, PrintDialog, SoundDialog } from './components/Dialogs'
 import { useStudio } from './core/studio'
-import { defaultSheet } from './core/print'
-import { japaneseTitle, latinTitle, mm } from './core/model'
+import { defaultSheet, sheetSize } from './core/sheet'
+import { japaneseTitle, latinTitle } from './core/model'
 import { effect, soundOn } from './core/audio'
 import { initialLanguage, translations } from './i18n'
 
@@ -17,6 +17,7 @@ function App() {
   const [sound, setSound] = useState<boolean | null>(null)
   const [sheet, setSheet] = useState(defaultSheet)
   const s = useStudio()
+  const diameter = sheetSize(s.count, sheet)?.diameter
   const t = translations[lang]
   useEffect(() => {
     document.documentElement.lang = lang === 'zh' ? 'zh-CN' : lang
@@ -54,7 +55,7 @@ function App() {
         data-mode={s.mode}
         data-count={s.count}
         data-source={s.source}
-        data-diameter-mm={mm.diameter[s.count]}
+        data-diameter-mm={diameter}
         data-ready={s.ready}
         data-busy={s.busy}
         data-loaded={s.frames.length}
@@ -73,7 +74,7 @@ function App() {
         <main>
           <div className="workspace">
             <Stage studio={s} t={t} />
-            <Settings studio={s} t={t} onPrint={() => open('print')} />
+            <Settings studio={s} t={t} diameter={diameter} onPrint={() => open('print')} />
           </div>
           <Film studio={s} t={t} />
         </main>

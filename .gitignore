@@ -9,3 +9,4 @@
 /tests/data/
 /.env*.local
 /release/
+/pv/

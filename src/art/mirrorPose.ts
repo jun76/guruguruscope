@@ -1,5 +1,5 @@
 import { mm, type Count } from '../core/model'
-import { discCenter, eyeCamera, type View } from './optics'
+import { discCenter, eyeCamera, type CameraView } from './optics'
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
 const ramp = (x: number) => Math.min(1, Math.max(0, x))
@@ -19,7 +19,7 @@ export function panoramic(aspect: number, height: number) {
 // Positions use the disc radius as one unit. In the demonstration the viewer
 // sees the dark back at left and the reflected print at right. The glass turns
 // on its pivots to bisect the angle from the disc to the viewer.
-export function mirrorPose(count: Count, aspect: number, view: View, viewportHeight: number) {
+export function mirrorPose(count: Count, aspect: number, view: CameraView, viewportHeight: number) {
   const shown = view.mirror
   // Ease the last stretch to zero camera velocity as the rays meet. The
   // wheel keeps turning at the player's speed throughout the hand-off.

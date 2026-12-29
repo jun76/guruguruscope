@@ -71,7 +71,10 @@ try {
     console.log(path)
   }
   await page.click(map.output.open)
-  await save()
+  for (const button of map.output.parts.disc) {
+    await page.click(button)
+    await save()
+  }
   await page.keyboard.press('Escape')
   await page.click('#mode-drum')
   await page.waitForSelector(map.ready)

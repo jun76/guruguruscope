@@ -6,6 +6,8 @@ import { mm } from '../core/model'
 const vertexShader = `
 attribute vec4 nearHit;
 attribute vec4 farHit;
+attribute float farWidth;
+varying float slitHalf;
 varying vec4 wall;
 varying vec4 art;
 varying vec2 screen;
@@ -13,6 +15,7 @@ void main(){
   screen = position.xy;
   wall = nearHit;
   art = farHit;
+  slitHalf = farWidth;
   gl_Position = vec4(screen,0.,1.);
 }`
 
@@ -20,12 +23,13 @@ const fragmentShader = `
 uniform sampler2D ink;
 uniform sampler2D wrapMap;
 uniform bool drum;
+uniform bool playing;
 uniform float instant;
 uniform float phase;
 uniform vec2 inkLevel;
 uniform vec4 glass;
 uniform float count;
-uniform float slitHalf;
+varying float slitHalf;
 uniform float fade;
 varying vec4 wall; // slit crossing time, half duration, outer-wall angle, height
 varying vec4 art; // clearance, far angle, height or radius, edge
@@ -101,7 +105,7 @@ vec3 paper(float t){
 // mask at the exposure time would lock every slit to a fixed screen pixel.
 vec3 cutPaper(vec3 color){
   bool slotted=drum
-    ? art.z>${mm.drumSlitTop / mm.drumWall} && art.z<${mm.drumSlitBottom / mm.drumWall}
+    ? art.z>=0. && art.z<${mm.drumSlitBottom / mm.drumWall}
     : art.z>${1 - mm.discSlitDepth} && art.z<=1.;
   if (!slotted) return color;
   float offset=around(drum ? art.y+phase : art.y-phase+.5);
@@ -120,26 +124,15 @@ void main(){
   if(drum){
     vec2 st=vec2(fract((wall.z-phase+.5)/count),clamp(wall.w,0.,1.));
     face=textureLod(wrapMap,st,inkLevel.y).rgb;
-    face=mix(face,brass,1.-smoothstep(-.002,.002,wall.w));
-    face=mix(face,dark,1.-smoothstep(-.011,-.007,wall.w));
+    face=mix(face,brass,1.-smoothstep(0.,.01,wall.w));
     if(wall.w>1.) face=wall.w<1.028 ? brass : dark;
   }else{
     mirrorAt(glass.xy+glass.zw*screen);
-    // The same gilt rings and foil around the openings as in the 3D model.
-    float r=wall.w;
-    face=mix(vec3(.004,.021,.045),vec3(.008,.080,.115),.5+.5*cos(6.*(r-.55)));
-    face*=.97-.09*cos(delta*tau);
-    face=mix(face,vec3(.35,.061,.029),smoothstep(.953,.959,r));
-    face=mix(face,brass,smoothstep(.977,.99,r));
-    face+=brass*(band(r-.7215,.004,.002)+.42*band(r-.691,.002,.001));
-    float slotAngle=abs(delta)*tau/count;
-    face+=brass*.8*band(slotAngle-.034,.002,.002)*band(r-.8925,.077,.002);
-    vec2 pt=vec2((.5-abs(delta))*.626*tau/count,abs(r-.626));
-    float sparkle=max(pt.x,pt.y)+2.95*min(pt.x,pt.y);
-    face=mix(face,brass,1.-smoothstep(.043,.048,sparkle));
-    face=mix(face,vec3(.008,.146,.13),band(r-.244,.006,.002));
-    face=mix(face,brass,band(r-.231,.004,.002));
-    face=mix(face,vec3(.62,.044,.013),band(r-.123,.033,.002));
+    // Same printed back as the rotating model, with a notch half a
+    // pitch from the centre of each star.
+    float a=(wall.z-phase-.5)*tau/count;
+    vec2 st=.5+.5*wall.w*vec2(sin(a),-cos(a));
+    face=textureLod(wrapMap,st,inkLevel.y).rgb;
   }
   face*=.55+.46*exp(-square(screen.x+.18)*1.9);
   float inHeight=smoothstep(-.23,.14,art.x);
@@ -156,14 +149,18 @@ void main(){
     if(!drum) seen=mix(direct,seen,clear);
   }
   if(instant < 1.) {
-    // Integrate light over one pitch. Retain a gently feathered edge between
-    // successive passes, and sample the finite width of the aperture. No
-    // on/off strobe, even at low refresh rates or when the rotor is paused.
-    float mid=phase-delta;
-    float dt=max(0.,wall.y)*.32;
-    vec3 image=.8*paper(mid)+.10*(paper(mid-dt)+paper(mid+dt));
-    float blend=.5*smoothstep(.407,.5,abs(delta));
-    if(blend>.0)image=mix(image,paper(mid+sign(delta)),blend);
+    vec3 image;
+    if (playing) {
+      // Integrate one pitch of motion through the finite-width aperture.
+      float mid=phase-delta;
+      float dt=max(0.,wall.y)*.32;
+      image=.8*paper(mid)+.10*(paper(mid-dt)+paper(mid+dt));
+      float blend=.5*smoothstep(.407,.5,abs(delta));
+      if(blend>.0)image=mix(image,paper(mid+sign(delta)),blend);
+    } else {
+      // A still sheet has one angle across the entire field of view.
+      image=paper(phase);
+    }
     // A soft pair of moving shadows and a glint on each near edge make
     // the passing aperture visible without blanking out the illustration.
     float ends=smoothstep(-1.6,1.5,art.x);
@@ -180,6 +177,8 @@ void main(){
     if (!drum) accumulated=mix(background*.68,accumulated,clear);
     seen=mix(accumulated,seen,instant);
   }
+  // Nothing spans the openings above the top edge of the strip.
+  if (drum && wall.w<.001) seen=mix(cutPaper(paper(phase)),seen,smoothstep(-.005,.001,wall.w));
   // Soft eyepiece shadow and subtle warm reflection around the field.
   float r=dot(screen*vec2(.86,.97),screen*vec2(.86,.97));
   float vignette=1.-.79*smoothstep(.42,1.29,r);
@@ -191,12 +190,12 @@ void main(){
 
 export function createEyepiece() {
   const uniforms = {
-    slitHalf: { value: 0 },
     glass: { value: new THREE.Vector4() },
     inkLevel: { value: new THREE.Vector2() },
     ink: { value: null as THREE.Texture | null },
     wrapMap: { value: null as THREE.Texture | null },
     drum: { value: true },
+    playing: { value: false },
     instant: { value: 0 },
     phase: { value: 0 },
     count: { value: 12 },
@@ -214,6 +213,8 @@ export function createEyepiece() {
   const { position } = plane.attributes
   const nearHit = new THREE.BufferAttribute(new Float32Array(position.count * 4), 4)
   const farHit = new THREE.BufferAttribute(new Float32Array(position.count * 4), 4)
+  const farWidth = new THREE.BufferAttribute(new Float32Array(position.count), 1)
+  plane.setAttribute('farWidth', farWidth)
   plane.setAttribute('nearHit', nearHit)
   plane.setAttribute('farHit', farHit)
   const scene = new THREE.Scene()
@@ -235,28 +236,29 @@ export function createEyepiece() {
     const key = [mode, count, aspect, renderer.domElement.width, view.zoom, view.instant].join('/')
     if (projection !== key) {
       const cam = eyeCamera(mode, count, aspect, view.zoom, view.slow, view.instant)
-      uniforms.slitHalf.value = trace(cam, 0, 0).half
       const { glass } = cam
       uniforms.glass.value.set(glass.x, glass.y, glass.width / 2, glass.height / 2)
       const pitch = cam.drum ? 2 * Math.PI * cam.inner : 2 * cam.radius
       const pixel = cam.width / renderer.domElement.width
       uniforms.inkLevel.value.set(
         Math.log2((pixel * s.artwork.width * (cam.drum ? 1 + cam.ratio * 0.5 : 1)) / pitch),
-        Math.log2((pixel * (s.cover?.width ?? 1) * cam.ratio) / pitch),
+        Math.log2((pixel * s.cover.width * cam.ratio) / pitch),
       )
       for (let i = 0; i < position.count; i++) {
         const ray = trace(cam, position.getX(i) / 2, -position.getY(i) / 2)
         nearHit.setXYZW(i, ray.opening, ray.half, ray.face, ray.v)
         farHit.setXYZW(i, ray.margin, ray.back, ray.w, ray.edge)
+        farWidth.setX(i, ray.farHalf)
       }
-      nearHit.needsUpdate = farHit.needsUpdate = true
+      nearHit.needsUpdate = farHit.needsUpdate = farWidth.needsUpdate = true
       projection = key
     }
     uniforms.phase.value = phase
     uniforms.drum.value = mode === 'drum'
+    uniforms.playing.value = view.playing
     uniforms.count.value = count
     uniforms.ink.value = maps[0]
-    uniforms.wrapMap.value = maps[1] ?? maps[0]
+    uniforms.wrapMap.value = maps[1]
     uniforms.instant.value = view.instant
     uniforms.fade.value = fade
     renderer.autoClear = fade >= 1

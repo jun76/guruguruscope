@@ -4,11 +4,27 @@ import { mm, type Count, type Mode } from '../core/model'
 import { tau } from './shapes'
 
 export type Optics = 'eye' | 'slow' | 'picture'
-export type View = { zoom: number; slow: boolean; travel: number; instant: number; mirror: number }
+export type CameraView = { zoom: number; slow: boolean; travel: number; instant: number; mirror: number }
+export type View = CameraView & { playing: boolean }
 export const drumCenter = mm.drumPictureCenter
 export const discCenter = mm.discPictureRadius
 const slotCenter = (mm.drumSlitTop + mm.drumSlitBottom) / 2
 const slotRadius = 1 - mm.discSlitDepth / 2
+
+// Half angle of the actual cut at this radius or height. For the disc,
+// intersect a circle with the straight line from the V tip to the rim.
+const tip = 1 - mm.discSlitDepth
+const mouth = mm.discSlitAngle / 2
+const flank = Math.atan2(Math.sin(mouth), Math.cos(mouth) - tip)
+const offset = tip * Math.sin(flank)
+export function discHalf(radius: number) {
+  return radius <= tip ? 0 : radius >= 1 ? mouth : flank - Math.asin(offset / radius)
+}
+export function drumHalf(count: Count, height: number) {
+  return (
+    (mm.drumSlitWidth / mm.diameter[count]) * Math.max(0, 1 - Math.max(0, height) / mm.drumSlitBottom)
+  )
+}
 
 export function eyeCamera(
   mode: Mode,
@@ -81,6 +97,7 @@ export type Ray = {
   v: number // position on the front (height or radius)
   margin: number // signed distance to the ends of a slit, in mm
   back: number // position on the artwork (in pitches)
+  farHalf: number // half width of the V on the artwork, in pitches
   w: number // height or radius at the far surface
   edge: number // visible chord or distance to the rim
 }
@@ -107,17 +124,20 @@ export function trace(cam: Camera, x: number, y: number): Ray {
     const exit = Math.atan2(a * inv, z - inv) * units
     const top = cam.eye + b * front,
       bottom = cam.eye + b * inv
+    const nearWidth = drumHalf(cam.count, top) * units
+    const exitWidth = drumHalf(cam.count, bottom) * units
+    const left = Math.max(face - nearWidth, exit - exitWidth)
+    const right = Math.min(face + nearWidth, exit + exitWidth)
+    const farHeight = cam.eye + b * far
     return {
-      opening: (face + exit) / 2,
-      half: ((mm.drumSlitWidth * units) / r - Math.abs(exit - face)) / 2,
+      opening: (left + right) / 2,
+      half: (right - left) / 2,
       face,
       v: top / mm.drumWall,
-      margin: Math.min(
-        Math.min(top, bottom) - mm.drumSlitTop,
-        mm.drumSlitBottom - Math.max(top, bottom),
-      ),
+      margin: mm.drumSlitBottom - Math.max(top, bottom),
       back: Math.atan2(a * far, far - z) * units,
-      w: (cam.eye + b * far) / mm.drumWall,
+      farHalf: drumHalf(cam.count, farHeight) * units,
+      w: farHeight / mm.drumWall,
       edge: (k * inner * inner - p) / (inner * inner),
     }
   }
@@ -128,14 +148,16 @@ export function trace(cam: Camera, x: number, y: number): Ray {
   const face = Math.atan2(nx, ny) * units + 0.5
   const v = Math.hypot(nx, ny)
   const fy = discCenter - y / r
+  const w = Math.hypot(x / r, fy)
   return {
     opening: face,
-    half: mm.discSlitAngle * units * 0.5,
+    half: discHalf(v) * units,
     face,
     v,
     margin: (v - (1 - mm.discSlitDepth)) * r,
     back: Math.atan2(x / r, fy) * units,
-    w: Math.hypot(x / r, fy),
+    farHalf: discHalf(w) * units,
+    w,
     edge: 1 - v,
   }
 }
@@ -148,8 +170,8 @@ export function cutOffset(drum: boolean, angle: number, phase: number) {
   return u - Math.round(u)
 }
 
-// Only the drawings retain an exposure over a one-pitch window. The near
-// aperture and the slots on the far surface always use the live rotor phase.
+// While playing, drawings retain an exposure over a one-pitch window.
+// A still drawing uses the same rotor phase as its printed panel and slots.
 export function exposure(opening: number, phase: number) {
   return opening + Math.floor(phase - opening + 0.5)
 }

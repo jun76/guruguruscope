@@ -33,6 +33,7 @@ teal = material('Lagoon', '167774', .16, .3)
 cream = material('Parchment', 'ffe1a1', 0, .64)
 dark = material('Slot', '381918')
 disc_art = material('DiscArt', 'ffffff', 0, .71)
+disc_back = material('DiscBack', '103149', 0, .77)
 inside = material('DrumArt', 'ffffff', 0, .66)
 outside = material('DrumCover', 'ffffff', .07, .46)
 
@@ -230,37 +231,25 @@ def make_disc(c, n):
     for i in range(n):
         start=(i-.5)*tau/n
         half=D['discSlitAngle']/2
-        edge.extend([(start-half,1-D['discSlitDepth']),(start+half,1-D['discSlitDepth'])])
+        edge.append((start,1-D['discSlitDepth']))
         steps=round(240/n)
         edge.extend((start+half+(tau/n-half*2)*k/steps,1) for k in range(steps+1))
     def pt(a,r,y):
         return (r*sin(a),y,r*cos(a))
     for (a,r),(b,s) in zip(edge, edge[1:]+edge[:1]):
-        if r==s:
-            p.face([(0,-.02,0),pt(b,s,-.02),pt(a,r,-.02)],disc_art,[(.5,.5),(.5+s*sin(b)/2,.5-s*cos(b)/2),(.5+r*sin(a)/2,.5-r*cos(a)/2)])
-            p.face([(0,.02,0),pt(a,r,.02),pt(b,s,.02)],ink)
+        p.face([(0,-.02,0),pt(b,s,-.02),pt(a,r,-.02)],disc_art,
+            [(.5,.5),(.5+s*sin(b)/2,.5-s*cos(b)/2),(.5+r*sin(a)/2,.5-r*cos(a)/2)])
+        p.face([(0,.02,0),pt(a,r,.02),pt(b,s,.02)],disc_back,
+            [(.5,.5),(.5-r*sin(a)/2,.5-r*cos(a)/2),(.5-s*sin(b)/2,.5-s*cos(b)/2)])
         pts=lambda y,z:[pt(a,r,y),pt(b,s,y),pt(b,s,z),pt(a,r,z)]
         p.face(pts(-.02,-.012),bright if r==s==1 else rim)
         p.face(pts(-.012,.015),rim if r==s==1 else dark)
         p.face(pts(.015,.02),gold)
-    # Sparse foil rings on the dark side. No drawings on this side.
-    for mat,r0,r1 in [(gold,.717,.726),(rim,.689,.693),(teal,.237,.251),
-                      (gold,.226,.236),(gold,.157,.166),(red,.09,.157)]:
-        p.turn([(r0,-.0206),(r1,-.0206)],mat,axis='front',steps=128)
-    for k in range(n):
-        a=k*tau/n
-        for b in [-1,1]:
-            theta=a+b*(tau/n/2-.034)
-            def mark(t,r):
-                return (r*sin(t),.0206,r*cos(t))
-            p.face([mark(theta,.815),mark(theta,.97),mark(theta+.006,.97),mark(theta+.006,.815)],gold)
-        x,z=.626*sin(a),.626*cos(a)
-        for j in range(8):
-            def point(k):
-                t=k*tau/8+a
-                r=.016 if k%2 else .047
-                return (x+r*sin(t),.0206,z+r*cos(t))
-            p.face([(x,.0206,z),point(j),point(j+1)],gold)
+    # Raised rings must stay on the solid hub. The outer gold stripes
+    # are printed on the individual blades so they cannot bridge a slit.
+    for r in [.440,.194]:
+        assert r+.004 < 1-D['discSlitDepth']
+        p.turn([(r-.004,-.0206),(r+.004,-.0206)],gold,axis='front',steps=128)
     return p.finish(c)
 
 def make_drum_stand(c):
@@ -286,33 +275,37 @@ def make_drum(c,n,diameter):
     p=Part('Drum'+str(n))
     # Each UV island spans one frame, upright on the inside. The outer wrap is independent.
     h=2*D['drumWall']/diameter
-    a1=1-D['drumSlitBottom']/D['drumWall']
-    a2=1-D['drumSlitTop']/D['drumWall']
+    tip=1-D['drumSlitBottom']/D['drumWall']
     half=D['drumSlitWidth']/diameter
-    inner=D["drumInnerRadiusRatio"]
+    inner=D['drumInnerRadiusRatio']
     def pt(a,b,r):
         return (sin(a)*r,cos(a)*r,b*h)
+    def lip(a):
+        return [pt(a,1,inner),pt(a,1+.004/h,inner+.004),pt(a,1+.004/h,.996),pt(a,1,1)]
     for i in range(n):
         start=(i-.5)*tau/n
         cnt=12
         angles=[start+k*(tau/n/2-half)/cnt for k in range(cnt+1)]
+        angles.append(start+tau/n/2)
         angles += [start+tau/n/2+half+k*(tau/n/2-half)/cnt for k in range(cnt+1)]
         for j,(a,b) in enumerate(zip(angles,angles[1:])):
             u,v=a/tau+.5/n,b/tau+.5/n
-            for low,high in [(0,a1),(a1,a2),(a2,1)]:
-                if j==cnt and low==a1:
-                    p.face([pt(a,low,inner),pt(a,low,1),pt(a,high,1),pt(a,high,inner)],rim)
-                    p.face([pt(b,low,1),pt(b,low,inner),pt(b,high,inner),pt(b,high,1)],rim)
-                    p.face([pt(a,low,1),pt(a,low,inner),pt(b,low,inner),pt(b,low,1)],rim)
-                    p.face([pt(a,high,inner),pt(a,high,1),pt(b,high,1),pt(b,high,inner)],rim)
-                    continue
-                p.face([pt(a,low,inner),pt(b,low,inner),pt(b,high,inner),pt(a,high,inner)],inside,
-                    [(u,1-low),(v,1-low),(v,1-high),(u,1-high)])
-                p.face([pt(b,low,1),pt(a,low,1),pt(a,high,1),pt(b,high,1)],outside,
-                    [(1-v,1-low),(1-u,1-low),(1-u,1-high),(1-v,1-high)])
-            p.face([pt(a,1,inner),pt(b,1,inner),pt(b,1,1),pt(a,1,1)],bright)
+            # A single vertex at the tip. The two flanks are also the top
+            # edges of these wall panels, so no bridge crosses the opening.
+            ta=tip if j==cnt+1 else 1
+            tb=tip if j==cnt else 1
+            p.face([pt(a,0,inner),pt(b,0,inner),pt(b,tb,inner),pt(a,ta,inner)],inside,
+                [(u,1),(v,1),(v,1-tb),(u,1-ta)])
+            p.face([pt(b,0,1),pt(a,0,1),pt(a,ta,1),pt(b,tb,1)],outside,
+                [(1-v,1),(1-u,1),(1-u,1-ta),(1-v,1-tb)])
+            if ta==tb:
+                left,right=lip(a),lip(b)
+                for k in range(len(left)-1):
+                    p.face([left[k],right[k],right[k+1],left[k+1]],bright)
+            else:
+                p.face([pt(a,ta,inner),pt(b,tb,inner),pt(b,tb,1),pt(a,ta,1)],rim)
+                p.face(lip(a)[::-1] if ta==1 else lip(b),bright)
             p.face([pt(a,0,1),pt(b,0,1),pt(b,0,inner),pt(a,0,inner)],sepia)
-    p.turn([(.999,h-.014),(1.005,h-.012),(1.007,h-.003),(1,h+.003),(inner,h+.003),(.978,h-.002),(.978,h-.01),(.983,h-.014)],bright,steps=160)
     return p.finish(c)
 
 disc = collection('01 | Phenakistoscope')

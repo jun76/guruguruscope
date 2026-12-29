@@ -1,5 +1,5 @@
 import { mirrorPose, project, reflect } from '../../src/art/mirrorPose'
-import { discCenter, eyeCamera } from '../../src/art/optics'
+import { discCenter, drumCenter, eyeCamera } from '../../src/art/optics'
 import sharp from 'sharp'
 import { expect, test, type Page } from '@playwright/test'
 import { unzipSync, strFromU8 } from 'fflate'
@@ -94,6 +94,10 @@ test('three looping examples, all frame counts, two models and transport control
   await page.click('#next')
   await expect(sim).toHaveAttribute('data-frame', '1')
   await page.focus('#speed')
+  await page.keyboard.press('ArrowRight')
+  await expect(page.locator('#speed')).toHaveValue('1.25')
+  await expect(page.locator('#speed')).toHaveAttribute('aria-valuetext', '1.3×')
+  await expect(page.locator('output[for="speed"]')).toHaveText('1.3×')
   await page.keyboard.press('End')
   await expect(page.locator('#speed')).toHaveValue('2')
   await page.click('#reverse')
@@ -115,6 +119,78 @@ test('three looping examples, all frame counts, two models and transport control
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.click('#play')
   await page.click('#mode-disc')
+  await expectArt(page)
+})
+
+test('changing frame count keeps the turn, playback and viewing controls on both toys', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') })
+  await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'))
+  await visit(page, '/?mode=disc&frames=12')
+  await expectArt(page)
+  const sim = page.locator('#simulator')
+  await page.evaluate(() => {
+    document.getElementById('sample-seal')!.click()
+    document.getElementById('count-16')!.click()
+  })
+  await expect(sim).toHaveAttribute('data-count', '16')
+  await expect(sim).toHaveAttribute('data-playing', 'true')
+  await page.click('#count-8')
+  await expectArt(page)
+  await expect(sim).toHaveAttribute('data-playing', 'true')
+  await page.clock.runFor(100)
+  await expect(sim).toHaveAttribute('data-frame', '2')
+  await page.click('#play')
+  await page.click('#count-12')
+  await expect(sim).toHaveAttribute('data-playing', 'false')
+
+  // The halfway point of a turn is frame 7 of 12 (one-based), or 9 of 16.
+  await page.click('#mode-drum')
+  await page.click('#frame-7')
+  await page.locator('#speed').press('End')
+  await page.click('#reverse')
+  await page.click('#peek')
+  await page.click('#peek-slow')
+  for (const count of [16, 8, 10]) {
+    await page.click('#count-' + count)
+    await expectArt(page)
+    await expect(sim).toHaveAttribute('data-playing', 'true')
+    await expect(sim).toHaveAttribute('data-frame', String(1 + count / 2))
+    await expect(sim).toHaveAttribute('data-optics', 'slow')
+  }
+  await expect(page.locator('#reverse')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('#speed')).toHaveValue('2')
+  await page.clock.runFor(350)
+  await expect(sim).toHaveAttribute('data-frame', '5')
+})
+
+test('changing frame count during a picture loop keeps the originals spinning until they match', async ({
+  page,
+}) => {
+  await visit(page, '/?source=images&frames=12')
+  await page.setInputFiles(
+    '#image-files',
+    Array.from({ length: 12 }, (_, i) => fixture(i + 1)),
+  )
+  await expectArt(page)
+  await page.click('#show-animation')
+  const sim = page.locator('#simulator')
+  for (const count of [8, 16, 12]) {
+    await page.click('#count-' + count)
+    await expect(page.locator('.film img')).toHaveCount(12)
+    await expect(page.locator('#frame-12')).toHaveAttribute('title', '12.jpg')
+    await expect(sim).toHaveAttribute('data-count', '12')
+    await expect(page.locator('.counter')).toHaveText(/\/12$/)
+    await expect(sim).toHaveAttribute('data-playing', 'true')
+    const frame = await sim.getAttribute('data-frame')
+    await expect(sim).not.toHaveAttribute('data-frame', frame!)
+    if (count !== 12) {
+      await expect(page.locator('#open-print')).toBeDisabled()
+      await expect(page.locator('.extra-note')).toHaveText('いまは 12コマで みているよ。')
+    }
+  }
   await expectArt(page)
 })
 
@@ -210,8 +286,16 @@ test('video validates byte cap, selection boundaries, and unique frame extractio
   await page.fill('#start', '1.25')
   await page.click('#sample-video')
   await expectArt(page)
-  await expect(page.locator('#frame-1')).toHaveAttribute('title', '1.250 s')
-  await expect(page.locator('#frame-12')).toHaveAttribute('title', '3.083 s')
+  await expect(page.locator('#start')).toHaveValue('1.3')
+  await expect(page.locator('#end')).toHaveValue('3.3')
+  await expect(page.locator('#start')).toHaveAttribute('data-value', '1.25')
+  await expect(page.locator('#frame-1')).toHaveAttribute('title', '1.3 s')
+  await expect(page.locator('#frame-1')).toHaveAttribute('data-sample-time', '1.25')
+  await expect(page.locator('#frame-12')).toHaveAttribute('title', '3.1 s')
+  expect(Number(await page.locator('#frame-12').getAttribute('data-sample-time'))).toBeCloseTo(
+    3.08333333,
+    6,
+  )
   const unique = await page
     .locator('.film img')
     .evaluateAll(els => new Set(els.map(img => img.getAttribute('src'))).size)
@@ -231,6 +315,99 @@ test('video validates byte cap, selection boundaries, and unique frame extractio
 })
 
 const gifFile = (buffer: Buffer) => ({ name: 'loop.GIF', mimeType: 'image/gif', buffer })
+
+test('the old loop stays live while sampling, and Cancel and Pause are respected', async ({ page }) => {
+  await visit(page, '/?source=video&frames=12')
+  await page.setInputFiles('#video-file', gifFile(twelve))
+  await page.click('#sample-video')
+  await expectArt(page)
+  await page.click('#show-animation')
+  const sim = page.locator('#simulator')
+  await page.evaluate(() => {
+    document.getElementById('count-8')!.click()
+    document.getElementById('count-12')!.click()
+  })
+  await expect(page.locator('.workshop')).toHaveAttribute('data-count', '12')
+
+  // Hold just the first GIF bitmap to make the in-flight controls testable
+  // even when the tiny fixture would normally finish within a single frame.
+  const holdNext = () =>
+    page.evaluate(() => {
+      window.createImageBitmap = new Proxy(window.createImageBitmap, {
+        async apply(decode, owner, args) {
+          if (args[0] instanceof Blob && args[0].type === 'image/gif') {
+            window.createImageBitmap = decode
+            await new Promise<void>(resolve =>
+              window.addEventListener('test-decode', () => resolve(), { once: true }),
+            )
+          }
+          return Reflect.apply(decode, owner, args)
+        },
+      })
+    })
+  const release = () => page.evaluate(() => window.dispatchEvent(new Event('test-decode')))
+  await holdNext()
+  await page.click('#count-16')
+  await expect(page.locator('.workshop')).toHaveAttribute('data-busy', 'true')
+  await expect(page.locator('#open-print')).toBeDisabled()
+  await expect(sim).toHaveAttribute('data-count', '12')
+  const frame = await sim.getAttribute('data-frame')
+  await expect(sim).not.toHaveAttribute('data-frame', frame!)
+  await page.click('.import-status button')
+  await release()
+  await expectArt(page)
+  await expect(page.locator('#count-12')).toHaveAttribute('aria-pressed', 'true')
+  await expect(sim).toHaveAttribute('data-playing', 'true')
+  await holdNext()
+  await page.click('#count-8')
+  await page.click('#play')
+  await release()
+  await expectArt(page)
+  await expect(sim).toHaveAttribute('data-playing', 'false')
+  await expect(sim).toHaveAttribute('data-count', '8')
+  await expect(page.locator('.film img')).toHaveCount(8)
+})
+
+for (const format of ['video', 'GIF']) {
+  test(
+    'changing frame count resamples a playing ' + format + ' without pausing',
+    async ({ page, browserName }) => {
+      await visit(page, '/?source=video&frames=12')
+      const ext = browserName === 'chromium' ? 'mp4' : 'webm'
+      await page.setInputFiles(
+        '#video-file',
+        format === 'GIF' ? gifFile(twelve) : 'tests/data/clock.' + ext,
+      )
+      await page.fill('#start', '0.125')
+      await page.fill('#end', '0.875')
+      await page.click('#sample-video')
+      await expectArt(page)
+      await page.click('#show-animation')
+      const sim = page.locator('#simulator')
+      await expect(sim).toHaveAttribute('data-playing', 'true')
+      await sim.evaluate(el => {
+        new MutationObserver(() => el.setAttribute('data-interrupted', 'true')).observe(el, {
+          attributeFilter: ['data-playing'],
+        })
+        document.getElementById('count-16')!.click()
+        document.getElementById('count-10')!.click()
+      })
+      await expect(page.locator('.workshop')).toHaveAttribute('data-count', '10')
+      await expectArt(page)
+      await expect(page.locator('.film img')).toHaveCount(10)
+      await expect(page.locator('#frame-1')).toHaveAttribute('data-sample-time', '0.125')
+      expect(Number(await page.locator('#frame-10').getAttribute('data-sample-time'))).toBeCloseTo(
+        0.8,
+        7,
+      )
+      await expect(sim).toHaveAttribute('data-count', '10')
+      await expect(sim).toHaveAttribute('data-playing', 'true')
+      const frame = await sim.getAttribute('data-frame')
+      await expect(sim).not.toHaveAttribute('data-frame', frame!)
+      await expect(sim).not.toHaveAttribute('data-interrupted', 'true')
+    },
+  )
+}
 
 test('GIF selection keeps delays, transparency, previous pixels and both printable toys', async ({
   page,
@@ -255,8 +432,9 @@ test('GIF selection keeps delays, transparency, previous pixels and both printab
   await page.fill('#end', '0.5')
   await page.click('#sample-video')
   await expectArt(page)
-  await expect(page.locator('#frame-1')).toHaveAttribute('title', '0.100 s')
-  await expect(page.locator('#frame-8')).toHaveAttribute('title', '0.450 s')
+  await expect(page.locator('#frame-1')).toHaveAttribute('title', '0.1 s')
+  await expect(page.locator('#frame-8')).toHaveAttribute('title', '0.5 s')
+  expect(Number(await page.locator('#frame-8').getAttribute('data-sample-time'))).toBeCloseTo(0.45, 7)
   const pictures = async () =>
     page.locator('.film img').evaluateAll(nodes => nodes.map(el => (el as HTMLImageElement).src))
   const rgba = async (uri: string) => {
@@ -354,6 +532,62 @@ test('an invalid or cancelled GIF never replaces the loaded pictures', async ({ 
   await expectArt(page)
 })
 
+test('changing the sheet resizes both sides of a disc but keeps the 50 mm ruler', async ({ page }) => {
+  await visit(page, '/?lang=ja&mode=disc&frames=12')
+  await page.click('#open-print')
+  const measure = page.locator('.measure b')
+  await expect(measure).toHaveText('127.5')
+  await page.selectOption('#paper', 'A3')
+  await expect(measure).toHaveText('180.3')
+  await page.selectOption('#paper', 'A2')
+  await expect(measure).toHaveText('255')
+  for (const side of ['front', 'back']) {
+    await page.click('#print-' + side)
+    const svg = await readSvg(page)
+    expect(svg).toContain('width="420mm" height="594mm"')
+    expect(svg).toContain('Ø 255 mm')
+    expect(svg).toContain('translate(210 297) scale(2)')
+    expect(svg).toContain('translate(-63.75 -63.75) scale(0.1275)')
+    expect(svg.match(/class="cut-stop" cy="-29.325"/g)).toHaveLength(12)
+    expect(svg).toContain('scale(0.5)')
+    expect(svg).toContain('M-50-2V0H0V-2')
+  }
+  await page.selectOption('#paper', 'A4')
+  await expect(measure).toHaveText('127.5')
+})
+
+test('printable disc and star back have the same V cuts and save together', async ({ page }) => {
+  await visit(page, '/?lang=ja&mode=disc&frames=10')
+  await page.click('#open-print')
+  await expect(page.locator('#print-front')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('#mirror')).toBeChecked()
+  await page.selectOption('#paper', 'A3')
+  await page.uncheck('#mirror')
+  const front = await readSvg(page)
+  expect(front).toContain('width="297mm" height="420mm"')
+  expect(front).toContain('Ø 150.3 mm')
+  expect(front).not.toContain('scale(-1 1)')
+  await page.click('#print-back')
+  await expect(page.locator('#print-back')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('#mirror')).toHaveCount(0)
+  await expect(page.getByRole('dialog')).toContainText(translations.ja.backText)
+  const back = await readSvg(page)
+  expect(back).toContain('id="disc-back"')
+  expect(back).toContain('width="297mm" height="420mm"')
+  const rim = (s: string) => s.match(/id="cut-rim" d="([^"]+)"/)?.[1]
+  expect(rim(front)?.match(/L/g)).toHaveLength(20)
+  expect(rim(back)).toBe(rim(front))
+  const [kit] = await Promise.all([page.waitForEvent('download'), page.click('#download-kit')])
+  expect(kit.suggestedFilename()).toBe('guruguruscope-disc-10-A3-kit.zip')
+  const files = unzipSync(await readFile(await kit.path()))
+  expect(Object.keys(files)).toHaveLength(2)
+  expect(strFromU8(files['guruguruscope-disc-10-A3.svg']) === front).toBe(true)
+  expect(strFromU8(files['guruguruscope-back-10-A3.svg']) === back).toBe(true)
+  await page.click('#print-front')
+  await expect(page.locator('#mirror')).not.toBeChecked()
+  await expect(page.locator('#print-now')).toBeEnabled()
+})
+
 test('printable drum and base share diameter, custom pages keep mm units', async ({ page }) => {
   await visit(page, '/?lang=en&mode=drum&frames=16')
   await page.click('#open-print')
@@ -363,22 +597,29 @@ test('printable drum and base share diameter, custom pages keep mm units', async
   await expect(page.locator('#download-svg')).toHaveCount(0)
   await page.fill('#paper-width', '420')
   await page.fill('#paper-height', '594')
-  await page.check('#enlarge')
   const strips = await readSvg(page)
   expect(strips).toContain('width="594mm" height="420mm"')
   expect(strips).toContain('Ø 340 mm')
   expect(strips.match(/class="slit"/g)).toHaveLength(16)
   expect(strips.match(/class="cut-strip"/g)).toHaveLength(2)
+  expect(strips.match(/class="base-tab"/g)).toHaveLength(3)
+  expect(strips.match(/class="fold-tabs"/g)).toHaveLength(3)
+  expect(strips).toContain(translations.en.foldLine)
   await page.click('#print-base')
-  const circle = await readSvg(page)
-  expect(circle).toContain('width="420mm" height="594mm"')
-  expect(circle).toContain('Ø 340 mm')
-  expect(circle).not.toContain('class="slit"')
+  const base = await readSvg(page)
+  expect(base).toContain('width="420mm" height="594mm"')
+  expect(base).toContain('Ø 340 mm')
+  expect(base).not.toContain('class="slit"')
+  expect(base.match(/class="glue-target"/g)).toHaveLength(3)
+  expect(base.match(/class="string-hole"/g)).toHaveLength(3)
+  expect(base).toContain(translations.en.baseText)
+  expect(base).toContain(translations.en.hang)
   await page.click('#print-cover')
   const cover = await readSvg(page)
   expect(cover).toContain('width="594mm" height="420mm"')
   expect(cover).toContain('Ø 340 mm')
   expect(cover.match(/class="slit"/g)).toHaveLength(16)
+  expect(cover.match(/class="base-tab"/g)).toHaveLength(3)
   expect(cover).toContain(translations.en.coverText)
   const [kit] = await Promise.all([page.waitForEvent('download'), page.click('#download-kit')])
   expect(kit.suggestedFilename()).toMatch(/-kit.zip$/)
@@ -386,11 +627,11 @@ test('printable drum and base share diameter, custom pages keep mm units', async
   expect(Object.keys(files)).toHaveLength(3)
   const extract = (name: string) => strFromU8(files['guruguruscope-' + name + '.svg'])
   expect(extract('drum-16-594x420') === strips).toBe(true)
-  expect(extract('base-16-420x594') === circle).toBe(true)
+  expect(extract('base-16-420x594') === base).toBe(true)
   expect(extract('cover-16-594x420') === cover).toBe(true)
 })
 
-test('all languages, guide, images deep link and persistent locale', async ({ page }) => {
+test('all languages, guide, GIF deep link and persistent locale', async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'clipboard', {
       value: {
@@ -435,13 +676,38 @@ test('all languages, guide, images deep link and persistent locale', async ({ pa
     await expect(toggle).toHaveAccessibleName(t.chooseType)
     await expect(toggle.getByRole('button', { name: t.drum })).toHaveAttribute('aria-pressed', 'true')
     await expect(help).toContainText(t.drumHow1)
+    await expect(help).toContainText(t.drumGlue)
+    await expect(help.locator('.dialog-content > .assembly li')).toHaveCount(4)
+    await expect(help).toContainText(t.drumHow3)
+    await help.locator('.picture-help summary').click()
+    await expect(help.locator('.picture-help')).toContainText(t.insertJoin)
+    await expect(help.locator('.picture-help .assembly li')).toHaveCount(3)
     await expect(help.locator('.intro img')).toHaveAttribute('src', '/art/drum.webp')
+    const history = help.locator('.dialog-content > .toy-history:last-child')
+    const expectStoryArt = async (mode: 'disc' | 'drum', alt: string) => {
+      const picture = history.getByRole('img', { name: alt })
+      await expect(picture).toHaveAttribute('src', `/art/history-${mode}.webp`)
+      await history.scrollIntoViewIfNeeded()
+      await expect(picture).toBeInViewport()
+      await picture.evaluate((img: HTMLImageElement) => img.decode())
+      expect(await history.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+    }
+    await expect(history.getByRole('heading', { name: t.historyTitle })).toBeVisible()
+    await expect(history.locator('p')).toHaveText(t.drumHistory)
+    await expect(history).toContainText('1834')
+    await expect(history).not.toContainText(t.discHistory)
+    await expectStoryArt('drum', t.drumHistoryArt)
     const disc = toggle.getByRole('button', { name: t.disc })
     await disc.click()
     await expect(disc).toHaveAttribute('aria-pressed', 'true')
     await expect(help).toContainText(t.discHow1)
+    await expect(help.locator('.assembly li')).toHaveCount(3)
     await expect(help).toContainText(t.tryMirror)
     await expect(help.locator('.intro img')).toHaveAttribute('src', '/art/disc.webp')
+    await expect(history.locator('p')).toHaveText(t.discHistory)
+    await expect(history).toContainText('1832')
+    await expect(history).not.toContainText(t.drumHistory)
+    await expectStoryArt('disc', t.discHistoryArt)
     await page.click('.close')
     await expect(page.locator('.workshop')).toHaveAttribute('data-mode', 'drum')
     await page.click('#ai-guide')
@@ -451,13 +717,18 @@ test('all languages, guide, images deep link and persistent locale', async ({ pa
     const value = await note.inputValue()
     const lines = value.split('\n')
     const url = new URL(lines.pop()!)
-    expect(url.search).toBe('?lang=' + lang + '&mode=drum&frames=10&source=images')
+    expect(url.search).toBe('?lang=' + lang + '&mode=drum&frames=10&source=video')
     const body = lines.join('\n')
     english ??= body
     expect(body).toBe(english)
     expect(body).toMatch(/^Create exactly 10 frames/)
     expect(body).toContain('GuruGuruScope')
-    expect(body).toContain('#image-files')
+    expect(body).toMatch(/If possible, deliver one animated GIF .*10 MB/)
+    expect(body).toContain('same delay for each frame')
+    expect(body).toContain('If you cannot make an animated GIF, deliver exactly 10 separate PNG files')
+    expect(body).toContain('01.png through 10.png')
+    expect(body).toMatch(/#video-file.*#sample-video/)
+    expect(body).toMatch(/#source-images.*#image-files/)
     expect(body).not.toMatch(/\bsvg\b/i)
     expect(body).not.toMatch(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u)
     await page.click('#copy-prompt')
@@ -481,6 +752,41 @@ test('all languages, guide, images deep link and persistent locale', async ({ pa
   expect(video.maxBytes).toBe(10_000_000)
   expect(video.accept).toContain('image/gif')
   expect(video.animatedGif.previewFrame).toBe('#gif-preview[data-frame]')
+})
+
+test('the AI prompt link works with a full GIF loop and numbered PNGs', async ({ page }) => {
+  await visit(page, '/?mode=disc&frames=12&lang=en')
+  await page.click('#ai-guide')
+  const note = await page.getByRole('textbox').inputValue()
+  const link = note.split('\n').at(-1)!
+  await visit(page, link)
+  await page.setInputFiles('#video-file', gifFile(twelve))
+  await page.click('#sample-video')
+  await expectArt(page)
+  await expect(page.locator('.film img')).toHaveCount(12)
+  await page.click('#play')
+  await expect(page.locator('#simulator')).toHaveAttribute('data-playing', 'true')
+
+  await page.click('#count-8')
+  await page.click('#ai-guide')
+  const fallback = await page.getByRole('textbox').inputValue()
+  expect(fallback).toContain('exactly 8 separate PNG files')
+  expect(fallback).toContain('01.png through 08.png')
+  await visit(page, fallback.split('\n').at(-1)!)
+  await page.click('#source-images')
+  const pngs = await Promise.all(
+    eight.map(async (path, i) => ({
+      name: `0${8 - i}.png`,
+      mimeType: 'image/png',
+      buffer: await sharp(path).png().toBuffer(),
+    })),
+  )
+  await page.setInputFiles('#image-files', pngs)
+  await expectArt(page)
+  await expect(page.locator('#frame-1')).toHaveAttribute('title', '01.png')
+  await expect(page.locator('#frame-8')).toHaveAttribute('title', '08.png')
+  await page.click('#play')
+  await expect(page.locator('#simulator')).toHaveAttribute('data-playing', 'true')
 })
 
 test('stage drag, keyboard and sound toggles', async ({ page }) => {
@@ -915,6 +1221,17 @@ test('Japanese controls, setup, help, AI instructions and print dialogs use kana
       await expect(page.locator('#download-svg')).toHaveText('がぞうをほぞん')
       await page.emulateMedia({ media: 'print' })
       await expect(page.locator('.credit')).toBeHidden()
+      // A reserved scrollbar must never scale a portrait base and its
+      // landscape strips by different amounts on the way to the printer.
+      await expect(page.locator('#print-now')).toBeEnabled()
+      const size = await page.locator('#print-preview').evaluate(el => {
+        const { width, height } = el.getBoundingClientRect()
+        return [width, height].map(n => Math.round((n * 25.4) / 96))
+      })
+      expect(size).toEqual((await page.locator('#print-back').count()) ? [210, 297] : [297, 210])
+      expect(
+        await page.evaluate(() => getComputedStyle(document.documentElement).scrollbarGutter),
+      ).not.toContain('stable')
       await page.emulateMedia({ media: 'screen' })
     }
     if (await page.locator('dialog[open]').count()) await page.click('dialog .close')
@@ -974,6 +1291,82 @@ test('through the moving slits, eye and slow views sample the actual imported ar
   await expect(page.locator('.lens')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(sim).toHaveAttribute('data-view', 'spin')
+})
+
+test('pausing keeps each drawing centred on its own panel across the eyepiece', async ({
+  page,
+  browserName,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  // Exercise the canvas projection as well as the WebGL shader.
+  if (browserName === 'firefox') await page.route('**/*.glb', route => route.abort())
+  await visit(page, '/?source=images&frames=12')
+  const marker = Buffer.from(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><circle cx="64" cy="64" r="13" fill="#1030f8"/></svg>',
+  )
+  await page.setInputFiles(
+    '#image-files',
+    Array.from({ length: 12 }, (_, i) => ({
+      name: i + '.svg',
+      mimeType: 'image/svg+xml',
+      buffer: marker,
+    })),
+  )
+  await expectArt(page)
+  await page.click('#peek')
+  const screen = page.locator('.theater')
+  const sim = page.locator('#simulator')
+  for (const mode of ['disc', 'drum'] as const) {
+    if (mode === 'drum') {
+      await page.click('#mode-drum')
+      await expectArt(page)
+      await page.click('#play')
+    }
+    await page.fill('#eye-distance', '0')
+    await expect(sim).toHaveAttribute('data-playing', 'true')
+    if (mode === 'disc') await page.click('#play')
+    else {
+      await page.focus('.spin-zone')
+      await page.keyboard.press('Space')
+    }
+    await expect(sim).toHaveAttribute('data-playing', 'false')
+    const aspect = await screen.evaluate(el => el.clientWidth / el.clientHeight)
+    const cam = eyeCamera(mode, 12, aspect, 0, false)
+    // Project the printed centres on the reflected disc or far cylinder.
+    // Checking only the middle drawing would miss a shift on either side.
+    const check = async (steps: number[]) => {
+      const { data, info } = await sharp(await screen.screenshot())
+        .removeAlpha()
+        .raw()
+        .toBuffer({ resolveWithObject: true })
+      for (const step of steps) {
+        const angle = step / cam.units
+        const radius = cam.drum ? cam.inner : cam.radius * discCenter
+        const distance = cam.z + cam.inner * Math.cos(angle)
+        const scale = cam.drum ? cam.depth / distance : 1
+        const x = radius * Math.sin(angle) * scale
+        const y = cam.drum
+          ? (drumCenter - cam.eye) * scale - cam.slope * cam.depth
+          : radius * (1 - Math.cos(angle))
+        const col = Math.floor(info.width * (0.5 + x / cam.width))
+        const row = Math.floor(info.height * (0.5 + y / cam.height))
+        const i = 3 * (row * info.width + col)
+        expect.soft(data[i + 2] - data[i], `${mode} at ${step} pitches`).toBeGreaterThan(100)
+      }
+    }
+    await check([-1, 0, 1])
+    if (mode === 'drum') {
+      await page.click('#peek-slow')
+      await page.click('#peek-eye')
+    }
+    await page.click('#frame-1')
+    await page
+      .locator('.spin-zone')
+      .evaluate(el =>
+        el.dispatchEvent(new WheelEvent('wheel', { deltaY: 25, bubbles: true, cancelable: true })),
+      )
+    await check(cam.drum ? [-0.25, 0.75] : [-0.75, 0.25])
+  }
 })
 
 test('a spinning disc keeps sweeping past the eye during the last part of the zoom', async ({

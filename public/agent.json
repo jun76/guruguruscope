@@ -37,9 +37,9 @@
     ]
   },
   "diameterMm": {
-    "8": 110,
-    "10": 130,
-    "12": 150,
+    "8": 85,
+    "10": 106.25,
+    "12": 127.5,
     "16": 170
   },
   "input": {
@@ -123,13 +123,29 @@
     ],
     "printReady": "#print-now:enabled",
     "svg": "#download-svg",
+    "discKit": "#download-kit",
     "drumKit": "#download-kit",
+    "zip": "#download-kit",
+    "pdf": "#download-pdf",
+    "giant": "#giant",
+    "giantSheets": ["#print-sheet-1", "#print-sheet-2", "#print-sheet-3", "#print-sheet-4"],
+    "sheetsPerPart": { "normal": 1, "giant": 4 },
     "parts": {
+      "disc": [
+        "#print-front",
+        "#print-back"
+      ],
       "drum": [
         "#print-strips",
         "#print-base",
-        "#print-cover"
+        "#print-cover",
+        "#print-insert"
       ]
+    },
+    "picturesOnly": {
+      "selector": "#print-insert",
+      "match": ["frames", "paper", "giant"],
+      "scope": "The replacement liner only, including ZIP and PDF"
     },
     "type": "image/svg+xml",
     "customDimensions": [
@@ -137,7 +153,8 @@
       "#paper-height"
     ],
     "mirror": "#mirror",
-    "enlarge": "#enlarge",
+    "diameterMm": "#print-diameter",
+    "diameterFormula": "10.625 * frames * min(shortSideMm / 210, longSideMm / 297) * (giant ? 2 : 1)",
     "close": ".print-dialog .close"
   },
   "dataHandling": "Browser memory only. No upload endpoint. Files are cleared on reload.",

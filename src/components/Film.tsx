@@ -48,7 +48,7 @@ export function Film({ studio: s, t }: { studio: Studio; t: Words }) {
         <div className="counter">
           <strong>{String(p.current + 1).padStart(2, '0')}</strong>
           <span>/</span>
-          {total}
+          {p.ready ? s.rotorCount : total}
         </div>
         <div className="film-tools">
           {canEdit && (
@@ -94,6 +94,7 @@ export function Film({ studio: s, t }: { studio: Studio; t: Words }) {
               <button
                 key={i}
                 data-index={i + 1}
+                data-sample-time={f?.sampleTime}
                 id={'frame-' + (i + 1)}
                 aria-current={here ? 'step' : undefined}
                 title={f?.name ?? t.empty}

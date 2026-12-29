@@ -44,6 +44,8 @@ for (const name of [
   'audio/waltz.mp3',
   'art/logo.webp',
   'art/logo-latin.webp',
+  'art/history-disc.webp',
+  'art/history-drum.webp',
 ])
   assert.ok(pages[name], name)
 await save('pages', pages)
@@ -54,6 +56,8 @@ for (const path of [
   '.node-version',
   '.prettierrc.json',
   'README.md',
+  'DEVELOPMENT.md',
+  'docs',
   'index.html',
   'package.json',
   'package-lock.json',
@@ -67,13 +71,14 @@ for (const path of [
   'scripts',
   'tests/browser',
   'tests/optics.test.ts',
+  'tests/print.test.ts',
 ]) {
   await addPath(path, source, 'guruguruscope/' + path)
 }
 await save('source', source)
 
 // Generate the starter set through the actual template code. Every sample
-// uses the same 12-frame cylinder, so only one base and one wrap are needed.
+// shares the star back, base and outer wrap for these 12-frame toys.
 const vite = await createServer({
   cacheDir: 'node_modules/.vite-package',
   server: { middlewareMode: true, hmr: false },
@@ -88,9 +93,10 @@ try {
   const count = 12
   for (const name of samples) {
     const frames = example(name, count)
-    for (const kind of ['disc', 'drum', 'base', 'cover']) {
-      if ((kind === 'base' || kind === 'cover') && name !== samples[0]) continue
-      const title = kind === 'disc' || kind === 'drum' ? kind + '-' + name : kind
+    for (const kind of ['disc', 'back', 'drum', 'base', 'cover', 'insert']) {
+      const hasPictures = ['disc', 'drum', 'insert'].includes(kind)
+      if (name !== samples[0] && !hasPictures) continue
+      const title = hasPictures ? kind + '-' + name : kind
       const svg = printSvg({
         kind,
         count,
@@ -102,7 +108,7 @@ try {
       kit[title + '-12-A4.svg'] = strToU8(svg)
     }
   }
-  assert.equal(Object.keys(kit).length, 8)
+  assert.equal(Object.keys(kit).length, 12)
   await save('A4', kit)
 } finally {
   await vite.close()

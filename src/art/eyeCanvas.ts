@@ -48,7 +48,7 @@ function silver(x: number, y: number) {
 
 function projection(s: Surface, width: number, height: number, view: View) {
   const cam = eyeCamera(s.mode, s.count, width / height, view.zoom, view.slow)
-  const stride = cam.drum ? 9 : 11
+  const stride = cam.drum ? 10 : 12
   const map = new Float32Array(width * height * stride)
   for (let y = 0, i = 0; y < height; y++) {
     const sy = (y + 0.5) / height - 0.5
@@ -80,6 +80,7 @@ function projection(s: Surface, width: number, height: number, view: View) {
                   ? 0.09
                   : 0.024
       }
+      map[i++] = ray.farHalf
     }
   }
   return map
@@ -87,18 +88,15 @@ function projection(s: Surface, width: number, height: number, view: View) {
 function makeReader(s: Surface) {
   const { count, mode } = s
   const drum = mode === 'drum'
-  const slit = drum
-    ? (mm.drumSlitWidth * count) / (tau * mm.diameter[count])
-    : (count * mm.discSlitAngle * 0.5) / tau
   const art = pixels(s.artwork)
-  const wrap = s.cover && pixels(s.cover)
+  const wrap = pixels(s.cover)
   const dark = 0x081d2a,
     gold = 0xc08643
   const top = drum ? mm.drumSlitTop / mm.drumWall : 1 - mm.discSlitDepth
   const bottom = drum ? mm.drumSlitBottom / mm.drumWall : 1
-  return (frame: ImageData, map: Float32Array, phase: number, slow: boolean) => {
+  return (frame: ImageData, map: Float32Array, phase: number, { slow, playing }: View) => {
     const out = frame.data
-    const stride = drum ? 9 : 11
+    const stride = drum ? 10 : 12
     for (let i = 0, j = 0; i < map.length; i += stride, j += 4) {
       const a = map[i],
         half = map[i + 1],
@@ -112,10 +110,11 @@ function makeReader(s: Surface) {
       const open = margin >= 0 && edge >= 0 && half > 0 && (!slow || diff <= 0)
       let color = dark
       let light = map[i + 8]
-      if (open || (!drum && edge < 0 && slow)) {
+      const over = drum && v < 0
+      if (open || over || (!drum && edge < 0 && slow)) {
         const angle = map[i + 5]
         const border = drum ? w < 0.47 : w > 0.904 || w < 0.446
-        const when = slow || border ? phase : t
+        const when = !playing || over || slow || border ? phase : t
         if (drum) {
           if (w < 1) color = art((angle + when + 0.5) / count, w)
           else if (w < 1.07) color = 0x10334a
@@ -125,8 +124,8 @@ function makeReader(s: Surface) {
             w < 1 ? art(0.5 + 0.5 * w * Math.sin(turn), 0.5 - 0.5 * w * Math.cos(turn)) : map[i + 9]
         }
         // Cut the live far paper only after sampling the persistent drawing.
-        if (w > top && w < bottom) {
-          const d = Math.abs(cutOffset(drum, angle, phase)) - slit
+        if (w >= top && w < bottom) {
+          const d = Math.abs(cutOffset(drum, angle, phase)) - map[i + stride - 1]
           if (d < 0.009) {
             const lip = Math.min(1, Math.max(0, (0.009 - d) / 0.006))
             color = blend(color, drum ? gold : dark, 0.66 * lip)
@@ -135,7 +134,7 @@ function makeReader(s: Surface) {
           }
         }
         if (!drum) color = blend(color, 0xdaf9ff, map[i + 10])
-        if (!slow) {
+        if (!slow && !over) {
           const glint = Math.max(0, 1 - Math.abs(diff - 0.009) * 30)
           const shadow = Math.max(0, 1 - Math.abs(diff - 0.061) * 12)
           const nearRim = Math.max(0, 1 - margin * 0.13)
@@ -144,21 +143,10 @@ function makeReader(s: Surface) {
         }
       } else if (edge >= 0) {
         if (diff < 0.016 && margin >= 0 && diff > 0) color = gold
-        else if (wrap) color = wrap((outer + 0.5) / count, v)
+        else if (drum) color = wrap((outer + 0.5) / count, v)
         else {
-          const dist = (Math.abs(phase - t) * tau) / count
-          const dx = ((0.5 - Math.abs(phase - t)) * 0.626 * tau) / count,
-            dy = Math.abs(v - 0.626)
-          const star = Math.max(dx, dy) + Math.min(dx, dy) * 2.95 < 0.046
-          color = v > 0.956 ? 0xa34228 : v > 0.725 ? 0x11384e : 0x154452
-          if (
-            star ||
-            Math.abs(v - 0.7215) < 0.005 ||
-            Math.abs(v - 0.691) < 0.003 ||
-            v > 0.983 ||
-            (v > 0.815 && v < 0.97 && Math.abs(dist - 0.034) < 0.003)
-          )
-            color = 0xfab651
+          const a = ((outer - 0.5) * tau) / count
+          color = wrap(0.5 + 0.5 * v * Math.sin(a), 0.5 - 0.5 * v * Math.cos(a))
         }
         light *= slow ? 0.92 : 0.69
       } else if (!drum) {
@@ -212,7 +200,7 @@ export function drawSight(
     }
     caches.set(canvas, cache)
   }
-  cache.read(cache.frame, cache.map, phase, view.slow)
+  cache.read(cache.frame, cache.map, phase, view)
   if (fade < 1) {
     // Keep the full-resolution physical slit while the integrated image
     // comes into view. putImageData itself does not respect globalAlpha.

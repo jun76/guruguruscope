@@ -10,6 +10,7 @@
     "test": "vitest run",
     "test:e2e": "node scripts/test-media.mjs && npm run build && playwright test",
     "fonts": "node scripts/type.mjs",
+    "fonts:print": "node scripts/print-font.mjs",
     "models": "blender -b -t 4 -P scripts/make_models.py",
     "icons": "node scripts/icons.mjs",
     "artwork": "node scripts/artwork.mjs",
@@ -23,8 +24,10 @@
     "@fontsource/zen-maru-gothic": "^6.0.0",
     "fflate": "^0.8.4",
     "lucide-react": "^1.96.0",
+    "pdf-lib": "^1.17.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "svgpath": "^2.8.0",
     "three": "^0.188.0"
   },
   "devDependencies": {
@@ -35,6 +38,7 @@
     "@types/react-dom": "^19.3.0",
     "@types/three": "^0.188.0",
     "@vitejs/plugin-react": "^6.4.0",
+    "harfbuzzjs": "^1.6.4",
     "prettier": "^3.10.3",
     "sharp": "^0.35.6",
     "subset-font": "^2.10.0",

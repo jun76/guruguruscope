@@ -1,4 +1,5 @@
 import { type Count, type Frame, maxVideoBytes } from './model'
+import { displayNumber } from './display'
 import { type Gif, gifIndex, gifPatch, gifRenderer, isGif, parseGif } from './gif'
 
 export const imageAccept =
@@ -164,11 +165,11 @@ export async function sampleGif(
   try {
     for (const { time, index } of gifSamples(gif, start, end, count)) {
       signal.throwIfAborted()
-      const name = `${time.toFixed(3)} s`
+      const name = `${displayNumber(time)} s`
       // A long hold can cover several sample points.
       const frame =
         index === last ? { ...frames.at(-1)!, name } : still(await renderer.draw(index, signal), name)
-      frames.push(frame)
+      frames.push({ ...frame, sampleTime: time })
       last = index
       progress(frames.length)
     }
@@ -261,7 +262,7 @@ async function capture(video: HTMLVideoElement, time: number, signal: AbortSigna
   for (let attempt = 0; ; attempt++) {
     signal.throwIfAborted()
     try {
-      return still(video, `${time.toFixed(3)} s`)
+      return { ...still(video, `${displayNumber(time)} s`), sampleTime: time }
     } catch (error) {
       if (!(error instanceof Error) || error.message !== 'emptyFrame' || attempt >= 3) throw error
       await new Promise(resolve => setTimeout(resolve, 35 * (attempt + 1)))

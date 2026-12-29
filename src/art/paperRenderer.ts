@@ -72,36 +72,6 @@ function ring(c: Ctx, r: number, stroke: string, width: number) {
   c.stroke()
 }
 
-function backPaper(c: Ctx, s: Surface) {
-  const g = c.createRadialGradient(500, 500, 0, 500, 500, 505)
-  g.addColorStop(0, '#0f283d')
-  g.addColorStop(0.52, '#154b57')
-  g.addColorStop(1, '#0b2239')
-  c.fillStyle = g
-  c.fillRect(0, 0, 1000, 1000)
-  c.translate(500, 500)
-  ring(c, 492, '#e69c40', 17)
-  ring(c, 485, '#a63b26', 11)
-  ring(c, 361, '#e8a333', 5)
-  ring(c, 346, '#9b5a33', 3)
-  ring(c, 123, '#189695', 6)
-  ring(c, 117, '#de9a3a', 4)
-  for (let i = 0; i < s.count; i++) {
-    star(c, 0, -313, 22)
-    oval(c, 0, -485, 5, 5, '#ffe383')
-    c.rotate(Math.PI / s.count)
-    c.fillStyle = '#ce8d3b'
-    for (const x of [-1, 1]) {
-      c.beginPath()
-      c.moveTo(x * 13, -408)
-      c.lineTo(x * 15, -485)
-      c.lineTo(x * 18, -485)
-      c.lineTo(x * 16, -408)
-      c.fill()
-    }
-    c.rotate(Math.PI / s.count)
-  }
-}
 function disk(c: Ctx, s: Surface, theta: number, back: boolean) {
   const path = paths.get(s.count) ?? new Path2D(discOutline(s.count))
   paths.set(s.count, path)
@@ -113,13 +83,11 @@ function disk(c: Ctx, s: Surface, theta: number, back: boolean) {
   c.lineWidth = 6
   c.stroke(path)
   c.clip(path)
-  if (back) backPaper(c, s)
-  else {
-    const matrix = c.getTransform()
-    const image = Math.hypot(matrix.c, matrix.d) < 0.38 ? miniature(s.artwork) : s.artwork
-    c.imageSmoothingQuality = 'medium'
-    c.drawImage(image, 0, 0, 1000, 1000)
-  }
+  const paper = back ? s.cover : s.artwork
+  const matrix = c.getTransform()
+  const image = Math.hypot(matrix.c, matrix.d) < 0.38 ? miniature(paper) : paper
+  c.imageSmoothingQuality = 'medium'
+  c.drawImage(image, 0, 0, 1000, 1000)
   c.restore()
   const g = c.createRadialGradient(-0.02, -0.034, 0.004, 0, 0, 0.09)
   g.addColorStop(0, '#fffbcf')
@@ -274,9 +242,11 @@ function drum(c: Ctx, s: Surface, phase: number, side: number, span: number) {
   oval(c, 0, 0, 1, dy, '#10283a')
   const slices = Math.ceil(span * 0.85)
   const scroll = phase / s.count
+  const halfMouth = (mm.drumSlitWidth * s.count) / (tau * mm.diameter[s.count])
+  c.fillStyle = '#f8c25d'
   // A vertical line through the projected ellipse intersects the far and near walls.
   for (const front of [false, true]) {
-    const bitmap = front ? s.cover! : s.artwork
+    const bitmap = front ? s.cover : s.artwork
     for (let j = 0; j < slices; j++) {
       const x = ((j + 0.5) * 2) / slices - 1
       const a = Math.asin(x) / tau
@@ -285,31 +255,22 @@ function drum(c: Ctx, s: Surface, phase: number, side: number, span: number) {
       const w = 2 / slices + 0.004
       const sx = u * bitmap.width
       const sw = Math.max(1, bitmap.width / slices / 2)
-      const slice = (top: number, bottom: number) =>
-        c.drawImage(
-          bitmap,
-          sx,
-          top * bitmap.height,
-          sw,
-          (bottom - top) * bitmap.height,
-          x - w / 2,
-          y + h * top,
-          w,
-          (bottom - top) * h,
-        )
-      const slot =
-        Math.abs(((u * s.count) % 1) - 0.5) < (mm.drumSlitWidth * s.count) / (tau * mm.diameter[s.count])
-      if (slot) {
-        slice(0, mm.drumSlitTop / mm.drumWall)
-        slice(mm.drumSlitBottom / mm.drumWall, 1)
-      } else slice(0, 1)
+      const distance = Math.abs(((u * s.count) % 1) - 0.5)
+      const top = (mm.drumSlitBottom / mm.drumWall) * Math.max(0, 1 - distance / halfMouth)
+      c.drawImage(
+        bitmap,
+        sx,
+        top * bitmap.height,
+        sw,
+        (1 - top) * bitmap.height,
+        x - w / 2,
+        y + h * top,
+        w,
+        (1 - top) * h,
+      )
+      if (!top) c.fillRect(x - w / 2, y - 0.006, w, 0.014)
     }
   }
-  c.lineWidth = 0.016
-  c.strokeStyle = '#f8c25d'
-  c.beginPath()
-  c.ellipse(0, -h, 1, dy, 0, 0, tau)
-  c.stroke()
 }
 export function drawPaper(
   canvas: HTMLCanvasElement,
