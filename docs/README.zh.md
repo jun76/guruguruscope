@@ -1,8 +1,10 @@
 [日本語](../README.md) · [English](README.en.md) · **简体中文** · [한국어](README.ko.md)
 
-![GuruGuruScope 的马戏团舞台上摆着画有小马的圆盘和点缀着星星的转筒。](guruguruscope-pv.jpg)
+[![GuruGuruScope 的马戏团舞台上摆着画有小马的圆盘和点缀着星星的转筒。](guruguruscope-pv.jpg)](https://guruguruscope.pages.dev/?lang=zh)
 
 # GuruGuruScope
+
+**[在浏览器里玩](https://guruguruscope.pages.dev/?lang=zh)**
 
 把动作略有不同的图画排成一圈，轻轻一转，小马就跑起来了！你可以在手机或电脑上玩，也可以用自己的图画和视频做动画，再把它打印出来，做成能转动的纸玩具。
 
@@ -16,6 +18,7 @@
 | :---: | :---: |
 | <img src="../public/art/disc.webp" height="120" alt="画着一圈小马的圆盘"> | <img src="../public/art/drum.webp" height="120" alt="上边缘开着窄缝的转筒"> |
 | 从圆盘背面的窄缝看镜子里的图画。 | 透过眼前的窄缝看转筒内侧正对面的图画。 |
+| [看小马快跑](https://guruguruscope.pages.dev/?lang=zh&mode=disc&sample=horse&view=peek) | [看海狮顶球](https://guruguruscope.pages.dev/?lang=zh&mode=drum&sample=seal&view=peek) |
 
 - **动手转一转**　用手指在圆盘上画圈，或在转筒上左右滑动。也可以把鼠标移到玩具上，滚动滚轮。
 - **凑近看一看**　点“看动画”，选“慢动作”。窄缝转到哪里时能看见图画？选“只看图”，就能单独看动画了。

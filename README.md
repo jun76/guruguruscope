@@ -1,8 +1,10 @@
 **日本語** · [English](docs/README.en.md) · [简体中文](docs/README.zh.md) · [한국어](docs/README.ko.md)
 
-![ぐるぐるすこーぷ。赤い幕が開いた舞台に、馬の円盤と星のドラムが並んでいます。](docs/guruguruscope-pv.jpg)
+[![ぐるぐるすこーぷ。赤い幕が開いた舞台に、馬の円盤と星のドラムが並んでいます。](docs/guruguruscope-pv.jpg)](https://guruguruscope.pages.dev/?lang=ja)
 
 # ぐるぐるすこーぷ
+
+**[ブラウザで あそぶ](https://guruguruscope.pages.dev/?lang=ja)**
 
 少しずつちがう絵をならべて、くるっと回すと、馬が走りだす！
 
@@ -18,6 +20,7 @@
 | :---: | :---: |
 | <img src="public/art/disc.webp" height="120" alt="馬の絵がならぶ円盤"> | <img src="public/art/drum.webp" height="120" alt="上にすきまのあるドラム"> |
 | 円盤のうらから、鏡にうつった絵を見ます。 | 手前のすきまから、ドラムのむこう側の絵を見ます。 |
+| [うまが はしる えんばんを のぞく](https://guruguruscope.pages.dev/?lang=ja&mode=disc&sample=horse&view=peek) | [アシカの ドラムを のぞく](https://guruguruscope.pages.dev/?lang=ja&mode=drum&sample=seal&view=peek) |
 
 - **自分で回す**　円盤は指でくるっとなぞり、ドラムは横にすべらせます。おもちゃの上でマウスのホイールを回しても動きます。
 - **見くらべる**　「のぞく」で「スロー」を選んでみよう。すきまがどこにくると絵が見えるかな？ 「えだけ」で絵の動きも確かめられます。

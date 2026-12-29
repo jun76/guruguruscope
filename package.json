@@ -2,6 +2,11 @@
   "name": "guruguruscope",
   "version": "1.0.0",
   "private": true,
+  "homepage": "https://guruguruscope.pages.dev/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jun76/guruguruscope.git"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite",

@@ -1,10 +1,19 @@
 # GuruGuruScope 開発ガイド
 
+[公開アプリ](https://guruguruscope.pages.dev/) · [GitHub](https://github.com/jun76/guruguruscope) · [AI向けガイド](https://guruguruscope.pages.dev/llms.txt) · [操作対象の一覧](https://guruguruscope.pages.dev/agent.json)
+
 利用者向けの説明は [日本語](README.md)・[English](docs/README.en.md)・[简体中文](docs/README.zh.md)・[한국어](docs/README.ko.md) にあります。
 
 ## 起動とビルド
 
-[.node-version](.node-version) に合わせて Node.js 24 と npm を使います。
+[.node-version](.node-version) に合わせて Node.js 24 と npm を使います。初めて取得するときは次のコマンドを実行します。
+
+```sh
+git clone https://github.com/jun76/guruguruscope.git
+cd guruguruscope
+```
+
+以降のコマンドは `package.json` のあるフォルダーで実行します。
 
 ```sh
 npm ci
@@ -82,17 +91,20 @@ npm run agent -- http://127.0.0.1:5173/
 
 ## Cloudflare Pages での公開
 
-静的ファイルをサイトのルートで配信します。アプリの動作にAPIキーやFunctionsは不要です。
+[本番サイト](https://guruguruscope.pages.dev/) は Cloudflare Pages の `guruguruscope` プロジェクトで [Direct Upload](https://developers.cloudflare.com/pages/get-started/direct-upload/) を使っています。本番ブランチは `main` です。GitHub への push だけでは公開サイトは更新されません。
 
-| Git連携の項目 | 設定 |
-| --- | --- |
-| フレームワーク | Vite または手動 |
-| プロジェクトルート | `package.json` のある場所 |
-| ビルドコマンド | `npm run build` |
-| 出力先 | `dist` |
-| Node.js | 24 |
+本番を更新するには、公開するコミットを `main` で確認し、プロジェクトに書き込めるアカウントで次を実行します。初回は `npx wrangler login` でログインします。
 
-[ビルド設定](https://developers.cloudflare.com/pages/configuration/build-configuration/) を参照してGit連携を設定します。手動で公開する場合は [Direct Upload](https://developers.cloudflare.com/pages/get-started/direct-upload/) で `release/guruguruscope-pages.zip` または `dist` フォルダーを指定します。
+```sh
+git status --short --branch
+npm test
+npm run build
+npx wrangler pages deploy dist --project-name guruguruscope --branch main
+```
+
+配信するのは `dist/` の静的ファイルです。管理画面から更新する場合は、同じプロジェクトに `release/guruguruscope-pages.zip` をアップロードします。アプリの動作にAPIキーやFunctionsは不要です。
+
+## 配布ファイルの作成
 
 `npm run package` はビルド後に次の3つのZIPと照合用の `SHA256SUMS` を `release/` に作ります。公開処理は行いません。
 

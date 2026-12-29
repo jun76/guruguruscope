@@ -1,8 +1,10 @@
 [日本語](../README.md) · [English](README.en.md) · [简体中文](README.zh.md) · **한국어**
 
-![빨간 막이 열린 GuruGuruScope 무대에 말 그림이 그려진 원판과 별 장식이 달린 회전통이 있어요.](guruguruscope-pv.jpg)
+[![빨간 막이 열린 GuruGuruScope 무대에 말 그림이 그려진 원판과 별 장식이 달린 회전통이 있어요.](guruguruscope-pv.jpg)](https://guruguruscope.pages.dev/?lang=ko)
 
 # GuruGuruScope
+
+**[브라우저에서 놀기](https://guruguruscope.pages.dev/?lang=ko)**
 
 조금씩 다른 그림을 빙 둘러 놓고 돌리면 말이 달리기 시작해요! 휴대폰이나 컴퓨터에서 가지고 놀다가 내 그림이나 동영상으로 애니메이션을 만들어 보세요. 종이에 인쇄해서 직접 돌려 볼 수도 있어요.
 
@@ -16,6 +18,7 @@
 | :---: | :---: |
 | <img src="../public/art/disc.webp" height="120" alt="말 그림이 둥글게 늘어선 원판"> | <img src="../public/art/drum.webp" height="120" alt="위쪽에 좁은 틈이 있는 회전통"> |
 | 원판 뒤에서 틈을 통해 거울에 비친 그림을 봐요. | 눈앞의 틈으로 통 안쪽 맞은편에 있는 그림을 봐요. |
+| [달리는 말 보기](https://guruguruscope.pages.dev/?lang=ko&mode=disc&sample=horse&view=peek) | [공놀이하는 물개 보기](https://guruguruscope.pages.dev/?lang=ko&mode=drum&sample=seal&view=peek) |
 
 - **손으로 돌리기**　원판 위에 손가락으로 동그라미를 그려요. 회전통은 옆으로 밀어요. 장난감 위에 마우스를 올리고 휠을 돌려도 돼요.
 - **가까이 보기**　‘엿보기’를 누르고 ‘느리게’를 골라요. 틈이 어디쯤 왔을 때 그림이 보일까요? ‘그림만’을 누르면 움직이는 그림만 볼 수 있어요.

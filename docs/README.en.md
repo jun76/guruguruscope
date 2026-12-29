@@ -1,8 +1,10 @@
 [日本語](../README.md) · **English** · [简体中文](README.zh.md) · [한국어](README.ko.md)
 
-![A disc of galloping horses and a starry drum on the GuruGuruScope circus stage.](guruguruscope-pv.jpg)
+[![A disc of galloping horses and a starry drum on the GuruGuruScope circus stage.](guruguruscope-pv.jpg)](https://guruguruscope.pages.dev/?lang=en)
 
 # GuruGuruScope
+
+**[Play in your browser](https://guruguruscope.pages.dev/?lang=en)**
 
 Give a circle of pictures a spin and watch a horse gallop! Play on your phone or computer, make an animation from your own pictures or video, then print a paper toy you can spin by hand.
 
@@ -16,6 +18,7 @@ Give a circle of pictures a spin and watch a horse gallop! Play on your phone or
 | :---: | :---: |
 | <img src="../public/art/disc.webp" height="120" alt="Disc with a horse in each segment"> | <img src="../public/art/drum.webp" height="120" alt="Drum with slots around the top"> |
 | Look through the back of the disc at the pictures in a mirror. | Look through a slot at the pictures on the far side of the drum. |
+| [Watch the horse gallop](https://guruguruscope.pages.dev/?lang=en&mode=disc&sample=horse&view=peek) | [Watch the sea lion balance a ball](https://guruguruscope.pages.dev/?lang=en&mode=drum&sample=seal&view=peek) |
 
 - **Spin by hand.** Trace a circle on the disc or swipe sideways on the drum. You can also turn the mouse wheel over the toy.
 - **Look closer.** After tapping **Peek in**, try **Slow motion**. Where is the slot when you see each picture? Tap **Picture** to watch the animation on its own.
