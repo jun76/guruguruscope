@@ -106,13 +106,15 @@ npx wrangler pages deploy dist --project-name guruguruscope --branch main
 
 ## 配布ファイルの作成
 
+`LICENSE` に[コードの利用条件](LICENSE)、`ASSET-LICENSE.md` に[素材の利用条件と型紙の追加許可](ASSET-LICENSE.md)をまとめています。ビルド時にそれぞれ `dist/LICENSE.txt` と `dist/ASSET-LICENSE.md` にコピーします。ライセンスを更新するときはルートの原本を編集してください。
+
 `npm run package` はビルド後に次の3つのZIPと照合用の `SHA256SUMS` を `release/` に作ります。公開処理は行いません。
 
 | ファイル | 内容 |
 | --- | --- |
-| `guruguruscope-pages.zip` | Pagesへ渡すファイル一式。直下に `index.html`、`_headers` とアセットを収録 |
-| `guruguruscope-source.zip` | ソース、テスト、Blenderの元データ、挿絵、音源、制作スクリプト、ドキュメント |
-| `guruguruscope-A4.zip` | おてほん3種類の円盤・帯・交換用の帯、共通の円盤のうら・底・外のかざり。日本語・A4通常サイズ・12コマ・直径12.75 cm、計12枚 |
+| `guruguruscope-pages.zip` | Pagesへ渡すファイル一式。`index.html`、`_headers`、アセット、ライセンスを収録 |
+| `guruguruscope-source.zip` | ソース、テスト、Blenderの元データ、挿絵、音源、制作スクリプト、ドキュメント、ライセンス |
+| `guruguruscope-A4.zip` | おてほん3種類の円盤・帯・交換用の帯、共通の円盤のうら・底・外のかざり。日本語・A4通常サイズ・12コマ・直径12.75 cmの型紙12枚と `ASSET-LICENSE.md` |
 
 ## 歴史と工作の参考資料
 

@@ -95,3 +95,11 @@ Get scissors and glue. **Ask a grown-up to help with cutting and making holes.**
 3. Curl the strip loosely with the pictures facing in. Let it open inside the drum. Line up the triangles just below the V tips. Hold the ends with removable tape and keep the slots clear.
 
 Open **How to play** for illustrated instructions and the story behind each toy.
+
+## Sharing templates and licenses
+
+**At home, in schools and in workshops, you can print and share templates without giving credit.** This includes replacement strips and templates made with the built-in examples. You can hand out paper copies or share PDFs and images.
+
+You keep your rights to the pictures, photos and videos you bring in. If you use someone else’s work, follow their terms.
+
+The app’s code uses the [MIT License](../LICENSE). Its illustrations, template designs, 3D models, music and sound effects use [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.en). The app name and logos are excluded. See the [asset terms and example credit](../ASSET-LICENSE.md) for using these materials in other projects.

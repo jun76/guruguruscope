@@ -1,8 +1,24 @@
+import { readFileSync } from 'node:fs'
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [
+    react(),
+    {
+      name: 'project-licenses',
+      apply: 'build',
+      generateBundle() {
+        for (const file of ['LICENSE', 'ASSET-LICENSE.md']) {
+          this.emitFile({
+            type: 'asset',
+            fileName: file === 'LICENSE' ? 'LICENSE.txt' : file,
+            source: readFileSync(file),
+          })
+        }
+      },
+    },
+  ],
   build: {
     target: 'es2022',
     rolldownOptions: {

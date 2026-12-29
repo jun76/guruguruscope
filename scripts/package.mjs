@@ -33,6 +33,8 @@ async function addPath(path, files, name = path) {
 }
 const pages = {}
 await addPath('dist', pages, '')
+assert.deepEqual(pages['LICENSE.txt'], await readFile('LICENSE'))
+assert.deepEqual(pages['ASSET-LICENSE.md'], await readFile('ASSET-LICENSE.md'))
 for (const name of [
   'index.html',
   '_headers',
@@ -55,6 +57,8 @@ for (const path of [
   '.gitignore',
   '.node-version',
   '.prettierrc.json',
+  'LICENSE',
+  'ASSET-LICENSE.md',
   'README.md',
   'DEVELOPMENT.md',
   'docs',
@@ -80,8 +84,10 @@ await save('source', source)
 // Generate the starter set through the actual template code. Every sample
 // shares the star back, base and outer wrap for these 12-frame toys.
 const vite = await createServer({
+  // This one-shot template export needs neither app plugins nor file watchers.
+  configFile: false,
   cacheDir: 'node_modules/.vite-package',
-  server: { middlewareMode: true, hmr: false },
+  server: { middlewareMode: true, hmr: false, watch: null },
   appType: 'custom',
   optimizeDeps: { noDiscovery: true },
 })
@@ -109,6 +115,7 @@ try {
     }
   }
   assert.equal(Object.keys(kit).length, 12)
+  kit['ASSET-LICENSE.md'] = pages['ASSET-LICENSE.md']
   await save('A4', kit)
 } finally {
   await vite.close()
